@@ -4,6 +4,11 @@
 
 #include <Windows.h>
 
+#include <algorithm>
+#include <cmath>
+#include <utility>
+#include <vector>
+
 namespace {
 using namespace cabbird::plugins;
 struct Settings {
@@ -53,6 +58,13 @@ struct TrackedTarget {
     std::uint64_t generation{};
     std::string name;
 };
+// A player-placed map marker. The game keeps these in MapStore.m_markInfoDic, not in
+// curTargetInfo: tracing a marker only sets a per-map flag there and leaves the position zero.
+struct MapMark {
+    std::uint32_t map_id{}, mark_id{};
+    std::array<double, 3> position{};
+    std::string notes;
+};
 struct Context {
     explicit Context(const CabbirdHostApiV1* host) : text(host) {}
     cabbird::sdk::Localizer text;
@@ -69,6 +81,12 @@ struct Context {
     Settings settings;
     std::atomic_bool tracking{}, rescan{}, busy{};
     std::atomic_bool readTracked{}, teleportTracked{}, hotkeyTeleport{}, capturingHotkey{};
+    // Manual map markers: read on demand, then teleport by index (position captured on the UI thread).
+    std::atomic_bool readMarks{};
+    std::atomic<std::uint32_t> markIndex{1};
+    std::atomic_bool markTeleport{};
+    std::atomic<float> markX{}, markY{}, markZ{};
+    std::atomic<std::shared_ptr<const std::vector<MapMark>>> marks;
     std::mutex hotkeyMutex;
     CabbirdGenerationHandleV1 trackedHotkey{}, motionHold{};
     CabbirdInputSnapshotV1 captured{sizeof(CabbirdInputSnapshotV1)};
@@ -404,6 +422,95 @@ class TrackedReader final {
         context_.tracked.store(std::move(target));
     }
 
+    // Reads MapStore.m_markInfoDic: mapId -> (markId -> MapPointItem). The ids are the dictionary
+    // keys (the same-named item fields are empty), and the world position is the integer triple.
+    void ReadMarks(std::uint64_t generation) {
+        auto list = std::make_shared<std::vector<MapMark>>();
+        auto* image = FindImage("Assembly-CSharp.dll");
+        auto* entryClass = image ? api_->il2cpp_class_from_name(image, "Azur.Gameplay", "AzurEntry") : nullptr;
+        auto* storeClass = image ? api_->il2cpp_class_from_name(image, "Lens.Gameplay.UI", "StoreManager") : nullptr;
+        auto* mapStoreClass = image ? api_->il2cpp_class_from_name(image, "Lens.Gameplay.UI", "MapStore") : nullptr;
+        auto* itemClass = image ? api_->il2cpp_class_from_name(image, "Lens.Gameplay.UI", "MapPointItem") : nullptr;
+        if (entryClass == nullptr || storeClass == nullptr || mapStoreClass == nullptr || itemClass == nullptr) {
+            LogFailure(context_, "manual marks read failed: class lookup");
+            context_.marks.store(std::move(list));
+            return;
+        }
+        CabbirdIl2CppObjectV1* entry = nullptr;
+        CabbirdIl2CppObjectV1* storeManager = nullptr;
+        CabbirdIl2CppObjectV1* dictionary = nullptr;
+        if (!GetStatic(entryClass, "instance", &entry) || entry == nullptr ||
+            !GetObject(entry, entryClass, "m_StoreManager", &storeManager) || storeManager == nullptr ||
+            !GetObject(storeManager, storeClass, "m_typeDict", &dictionary) || dictionary == nullptr) {
+            LogFailure(context_, "manual marks read failed: store lookup");
+            context_.marks.store(std::move(list));
+            return;
+        }
+        auto* mapStore = FindMapStore(dictionary);
+        CabbirdIl2CppObjectV1* marks = nullptr;
+        if (mapStore == nullptr ||
+            !GetObject(mapStore, mapStoreClass, "m_markInfoDic", &marks) || marks == nullptr) {
+            LogFailure(context_, "manual marks read failed: m_markInfoDic");
+            context_.marks.store(std::move(list));
+            return;
+        }
+        const auto entries_of = [&](CabbirdIl2CppObjectV1* container, std::int32_t& count,
+                                    CabbirdIl2CppObjectV1*& entries) {
+            count = 0;
+            entries = nullptr;
+            auto* klass = api_->il2cpp_object_get_class(container);
+            return klass != nullptr && GetScalar(container, klass, "_count", &count) &&
+                GetObject(container, klass, "_entries", &entries) && entries != nullptr;
+        };
+        std::int32_t outerCount{};
+        CabbirdIl2CppObjectV1* outerEntries = nullptr;
+        if (!entries_of(marks, outerCount, outerEntries)) {
+            LogFailure(context_, "manual marks read failed: outer dictionary");
+            context_.marks.store(std::move(list));
+            return;
+        }
+        const auto* outerBase =
+            reinterpret_cast<const std::uint8_t*>(outerEntries) + api_->il2cpp_array_object_header_size();
+        const auto outerLimit = std::min<std::int32_t>(outerCount, 64);
+        for (std::int32_t index{}; index < outerLimit && list->size() < 256; ++index) {
+            CabbirdIl2CppObjectV1* inner = nullptr;
+            std::uint32_t outerKey{};
+            std::memcpy(&outerKey, outerBase + static_cast<std::size_t>(index) * context_.dictionaryStride + 8,
+                sizeof(outerKey));
+            std::memcpy(&inner, outerBase + static_cast<std::size_t>(index) * context_.dictionaryStride +
+                context_.dictionaryValueOffset, sizeof(inner));
+            if (inner == nullptr) continue;
+            std::int32_t innerCount{};
+            CabbirdIl2CppObjectV1* innerEntries = nullptr;
+            if (!entries_of(inner, innerCount, innerEntries)) continue;
+            const auto* innerBase =
+                reinterpret_cast<const std::uint8_t*>(innerEntries) + api_->il2cpp_array_object_header_size();
+            const auto innerLimit = std::min<std::int32_t>(innerCount, 256);
+            for (std::int32_t row{}; row < innerLimit && list->size() < 256; ++row) {
+                CabbirdIl2CppObjectV1* item = nullptr;
+                std::uint32_t innerKey{};
+                std::memcpy(&innerKey, innerBase + static_cast<std::size_t>(row) * context_.dictionaryStride + 8,
+                    sizeof(innerKey));
+                std::memcpy(&item, innerBase + static_cast<std::size_t>(row) * context_.dictionaryStride +
+                    context_.dictionaryValueOffset, sizeof(item));
+                if (item == nullptr) continue;
+                MapMark mark;
+                mark.map_id = outerKey;
+                mark.mark_id = innerKey;
+                std::int32_t x{}, y{}, z{};
+                if (!GetScalar(item, itemClass, "posX", &x) || !GetScalar(item, itemClass, "posY", &y) ||
+                    !GetScalar(item, itemClass, "posZ", &z))
+                    continue;
+                if (x == 0 && y == 0 && z == 0) continue;
+                mark.position = {static_cast<double>(x), static_cast<double>(y), static_cast<double>(z)};
+                mark.notes = ReadString(item, itemClass, "notes");
+                list->push_back(std::move(mark));
+            }
+        }
+        LogInfo(context_, "manual marks: " + std::to_string(list->size()));
+        context_.marks.store(std::move(list));
+    }
+
    private:
     void Fail(std::uint64_t generation, std::string_view stage) {
         auto target = std::make_shared<TrackedTarget>();
@@ -552,6 +659,18 @@ CabbirdStatusV1 CABBIRD_CALL ReadTrackedCallback(void* raw, const CabbirdIl2CppA
     }
     return cabbird::sdk::Ok();
 }
+CabbirdStatusV1 CABBIRD_CALL ReadMarksCallback(void* raw, const CabbirdIl2CppApiV1* api) noexcept {
+    auto& c = *static_cast<Context*>(raw);
+    if (api == nullptr)
+        return Status(CABBIRD_STATUS_V1_INVALID_ARGUMENT);
+    try {
+        TrackedReader(c, api).ReadMarks(c.readGeneration);
+    } catch (...) {
+        c.marks.store(std::make_shared<const std::vector<MapMark>>());
+        return Status(CABBIRD_STATUS_V1_FAILED);
+    }
+    return cabbird::sdk::Ok();
+}
 void CABBIRD_CALL Update(void* raw, double delta) noexcept {
     try {
         auto& c = *static_cast<Context*>(raw);
@@ -605,6 +724,26 @@ void CABBIRD_CALL Update(void* raw, double delta) noexcept {
             } else if (hotkeyRead) {
                 LogFailure(c, c.text.Text("error.tracked_unavailable",
                                           "Tracked target reading is unavailable"));
+            }
+        }
+        if (c.readMarks.exchange(false)) {
+            if (can_read) {
+                c.readGeneration = player.generation;
+                static_cast<void>(c.il2cpp->with_runtime(c.il2cpp->user, ReadMarksCallback, &c));
+            } else {
+                LogFailure(c, c.text.Text("error.tracked_unavailable", "Tracked target reading is unavailable"));
+            }
+        }
+        if (c.markTeleport.exchange(false)) {
+            const std::array<double, 3> position{c.markX.load(), c.markY.load(), c.markZ.load()};
+            if (live && c.teleport) {
+                if (!c.busy.load(std::memory_order_relaxed))
+                    BeginMotionHold(c, player);
+                QueueToPosition(c, player, position);
+                if (!c.busy.load(std::memory_order_relaxed))
+                    ReleaseMotionHold(c);
+            } else {
+                LogFailure(c, c.text.Text("log.no_mark_target", "No saved map marker at that index"));
             }
         }
         if (c.teleportTracked.exchange(false)) {
@@ -808,6 +947,53 @@ void DrawTrackedTab(Context& c, const Model* model, bool live, bool available) {
             StringView(c.text.Text("tracked.teleport", "Teleport controlled player to tracked target")), 0, 0,
             can_teleport))
         c.teleportTracked.store(true);
+    // Player-placed map markers live in MapStore.m_markInfoDic, which the node reader never sees.
+    if (ui->button_enabled(ui->user, StringView(c.text.Text("tracked.read_marks", "Read map markers")), 0, 0,
+                           can_read))
+        c.readMarks.store(true);
+    const auto marks = c.marks.load();
+    if (marks && !marks->empty()) {
+        ui->text(ui->user, StringView(Format(c.text, "tracked.marks_count", "Map markers: {0}",
+                                             {std::to_string(marks->size())})));
+        CabbirdUnityPlayerSnapshotV1 here = model != nullptr ? model->player : ReadPlayer(c.player);
+        if (!PlayerValid(here)) here = ReadPlayer(c.player);
+        const bool has_player = PlayerValid(here);
+        std::vector<std::pair<double, MapMark>> ordered;
+        ordered.reserve(marks->size());
+        for (const auto& mark : *marks) {
+            const auto dx = mark.position[0] - (has_player ? here.position[0] : 0.0);
+            const auto dy = mark.position[1] - (has_player ? here.position[1] : 0.0);
+            const auto dz = mark.position[2] - (has_player ? here.position[2] : 0.0);
+            ordered.emplace_back(std::sqrt(dx * dx + dy * dy + dz * dz), mark);
+        }
+        std::sort(ordered.begin(), ordered.end(),
+                  [](const auto& left, const auto& right) { return left.first < right.first; });
+        const auto shown = std::min<std::size_t>(ordered.size(), 8);
+        for (std::size_t index{}; index < shown; ++index) {
+            const auto& entry = ordered[index];
+            auto label = Format(c.text, "tracked.mark_entry", "{0}. {1} ({2}, {3}, {4})",
+                                {std::to_string(index + 1),
+                                 entry.second.notes.empty() ? c.text.Text("value.empty", "-") : entry.second.notes,
+                                 Number(entry.second.position[0]), Number(entry.second.position[1]),
+                                 Number(entry.second.position[2])});
+            if (has_player)
+                label += " " + Format(c.text, "tracked.mark_distance", "{0} m", {Number(entry.first)});
+            ui->text(ui->user, StringView(label));
+        }
+        auto index = c.markIndex.load();
+        ui->input_uint32(ui->user, StringView(c.text.Text("settings.mark_index", "Marker number")), &index, 1, 10);
+        c.markIndex.store(index);
+        if (ui->button_enabled(ui->user,
+                               StringView(c.text.Text("tracked.teleport_mark", "Teleport to that marker")), 0, 0,
+                               available && c.teleport && model != nullptr) &&
+            index >= 1 && index <= ordered.size()) {
+            const auto& mark = ordered[index - 1].second;
+            c.markX.store(static_cast<float>(mark.position[0]));
+            c.markY.store(static_cast<float>(mark.position[1]));
+            c.markZ.store(static_cast<float>(mark.position[2]));
+            c.markTeleport.store(true);
+        }
+    }
     const bool can_bind =
         c.input && c.input->snapshot && c.input->register_hotkey && c.input->release_hotkey;
     std::string hotkey = c.capturingHotkey.load(std::memory_order_relaxed)
