@@ -356,6 +356,15 @@ typedef struct CabbirdDumpRequestV1 {
      * have to nominate a path it will never read. */
     const wchar_t* metadata_path;
     uint32_t metadata_path_length;
+
+    /* APPENDED -- optional class filter: only classes whose qualified name contains this
+     * substring are visited, for fields as well as methods. Empty (size 0) means every class.
+     *
+     * The whole-image field walk is unusable on this target: it produces hundreds of megabytes
+     * and the host dies before writing them. A caller that needs one type's layout selects it
+     * here instead of dumping everything and filtering afterwards. */
+    const char* class_filter;
+    uint32_t class_filter_size;
 } CabbirdDumpRequestV1;
 
 typedef enum CabbirdDumpStateV1 {

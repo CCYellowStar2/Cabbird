@@ -166,6 +166,12 @@ struct DumpOptions {
     // walk finds nothing, `stats.methods` is 0, and the dump still looks complete.
     std::vector<std::string> method_image_filter;
 
+    // Optional class filter: when non-empty, only classes whose qualified name contains this
+    // substring are visited. The whole-image walk is unusable on this target (hundreds of
+    // megabytes, host dies before writing), so a caller that needs one type's layout selects it
+    // here instead of dumping everything and filtering afterwards.
+    std::string class_filter;
+
     // GameAssembly.dll's load range, used to turn a method pointer into an RVA
     // and, just as importantly, to VALIDATE it.
     //

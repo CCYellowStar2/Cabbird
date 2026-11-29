@@ -21,11 +21,12 @@ using cabbird::sdk::Ok;
 using cabbird::sdk::StringView;
 using cabbird::sdk::Succeeded;
 constexpr const char* kSchemaId = "unity-dump-settings";
-constexpr const char* kSchema = R"({"type":"object","required":["includeFields","includeMethods","recoverMetadata","imageFilter","outputPath","metadataPath","pollEveryFrames","windowWidth","windowHeight"],"properties":{"includeFields":{"type":"boolean"},"includeMethods":{"type":"boolean"},"includeProperties":{"type":"boolean"},"includeInterfaces":{"type":"boolean"},"recoverMetadata":{"type":"boolean"},"imageFilter":{"type":"string","maxLength":511},"outputPath":{"type":"string","maxLength":4095},"metadataPath":{"type":"string","maxLength":4095},"catalogPath":{"type":"string","maxLength":4095},"pollEveryFrames":{"type":"integer","minimum":1,"maximum":600},"windowWidth":{"type":"number","minimum":320,"maximum":8192},"windowHeight":{"type":"number","minimum":240,"maximum":8192}},"additionalProperties":false})";
+constexpr const char* kSchema = R"({"type":"object","required":["includeFields","includeMethods","recoverMetadata","imageFilter","outputPath","metadataPath","pollEveryFrames","windowWidth","windowHeight"],"properties":{"includeFields":{"type":"boolean"},"includeMethods":{"type":"boolean"},"includeProperties":{"type":"boolean"},"includeInterfaces":{"type":"boolean"},"recoverMetadata":{"type":"boolean"},"imageFilter":{"type":"string","maxLength":511},"classFilter":{"type":"string","maxLength":255},"outputPath":{"type":"string","maxLength":4095},"metadataPath":{"type":"string","maxLength":4095},"catalogPath":{"type":"string","maxLength":4095},"pollEveryFrames":{"type":"integer","minimum":1,"maximum":600},"windowWidth":{"type":"number","minimum":320,"maximum":8192},"windowHeight":{"type":"number","minimum":240,"maximum":8192}},"additionalProperties":false})";
 struct Settings {
     int fields{1}, methods{1}, metadata{1};
     int properties{}, interfaces{};
     char filter[512]{}; // Empty means all loaded images, including Assembly-CSharp.
+    char class_filter[256]{}; // Empty means every class; a substring bounds the field walk.
     char output[4096]{"C:\\AzurPromilia-dump.cs"};
     char metadata_path[4096]{"C:\\global-metadata.decrypted.dat"};
     char catalog_path[4096]{"C:\\AzurPromilia-catalog"};
@@ -73,7 +74,7 @@ void LogStatus(Context& ctx, std::string_view operation, CabbirdStatusV1 status)
 std::string Serialize(const Settings& s) {
     return nlohmann::json{{"includeFields", s.fields != 0}, {"includeMethods", s.methods != 0}, {"recoverMetadata", s.metadata != 0},
         {"includeProperties", s.properties != 0}, {"includeInterfaces", s.interfaces != 0},
-        {"imageFilter", s.filter}, {"outputPath", s.output}, {"metadataPath", s.metadata_path}, {"catalogPath", s.catalog_path}, {"pollEveryFrames", s.poll_frames},
+        {"imageFilter", s.filter}, {"classFilter", s.class_filter}, {"outputPath", s.output}, {"metadataPath", s.metadata_path}, {"catalogPath", s.catalog_path}, {"pollEveryFrames", s.poll_frames},
         {"windowWidth", s.width}, {"windowHeight", s.height}}.dump();
 }
 void Save(Context& ctx) {
@@ -105,6 +106,7 @@ bool LoadSettings(Context& ctx) {
         loaded.metadata = json.at("recoverMetadata").get<bool>(); loaded.poll_frames = json.at("pollEveryFrames").get<std::uint32_t>();
         loaded.width = json.value("windowWidth", 620.0f); loaded.height = json.value("windowHeight", 580.0f);
         if (!CopyString(loaded.filter, json.at("imageFilter").get<std::string>()) ||
+        !CopyString(loaded.class_filter, json.value("classFilter", std::string{})) ||
             !CopyString(loaded.output, json.at("outputPath").get<std::string>()) ||
             !CopyString(loaded.metadata_path, json.at("metadataPath").get<std::string>()) ||
             !CopyString(loaded.catalog_path, json.value("catalogPath", std::string(loaded.catalog_path))) ||
@@ -197,6 +199,8 @@ void Request(Context& ctx, bool metadata_only) {
     if (!metadata_only && ctx.settings.interfaces) request.flags |= CABBIRD_DUMP_V1_INTERFACES;
     if (metadata_only || ctx.settings.metadata) request.flags |= CABBIRD_DUMP_V1_METADATA;
     request.image_filter = ctx.settings.filter; request.image_filter_size = static_cast<std::uint32_t>(std::strlen(ctx.settings.filter));
+    request.class_filter = ctx.settings.class_filter;
+    request.class_filter_size = static_cast<std::uint32_t>(std::strlen(ctx.settings.class_filter));
     std::wstring output, metadata;
     if ((!metadata_only && !Widen(ctx.settings.output, output)) || !Widen(ctx.settings.metadata_path, metadata)) {
         LogFailure(ctx, "Output paths must be valid UTF-8."); return;
@@ -277,6 +281,7 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1*) {
         changed |= ui->checkbox(ui->user, StringView(ctx.text.Text("settings.interfaces", "Implemented interfaces")), &s.interfaces) != 0;
         changed |= ui->checkbox(ui->user, StringView(ctx.text.Text("settings.metadata", "Recover plaintext metadata")), &s.metadata) != 0;
         changed |= ui->input_text(ui->user, StringView(ctx.text.Text("settings.filter", "Method image filter")), s.filter, sizeof(s.filter), 0) != 0;
+    changed |= ui->input_text(ui->user, StringView(ctx.text.Text("settings.class-filter", "Class filter (substring, empty = all)")), s.class_filter, sizeof(s.class_filter), 0) != 0;
         if (ui->button_enabled(ui->user, StringView(ctx.text.Text("action.all-images", "All method images")), 0, 0, *s.filter != 0)) { s.filter[0] = 0; changed = true; }
         changed |= ui->input_text(ui->user, StringView(ctx.text.Text("settings.output", "Output file")), s.output, sizeof(s.output), 0) != 0;
         changed |= ui->input_text(ui->user, StringView(ctx.text.Text("settings.metadata-path", "Metadata file")), s.metadata_path, sizeof(s.metadata_path), 0) != 0;

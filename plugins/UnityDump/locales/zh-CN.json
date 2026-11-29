@@ -9,6 +9,7 @@
     "settings.properties": "属性（类型、访问器）",
     "settings.interfaces": "实现的接口",
     "settings.metadata": "恢复明文元数据",
+    "settings.class-filter": "类过滤（子串，留空=全部；设了才适合大镜像）",
     "settings.filter": "方法程序集筛选",
     "settings.output": "输出文件",
     "settings.metadata-path": "元数据文件路径",

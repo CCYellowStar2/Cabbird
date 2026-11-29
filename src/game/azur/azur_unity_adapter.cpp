@@ -1358,13 +1358,19 @@ void PumpCapture() {
     }
 }
 CabbirdStatusV1 CABBIRD_CALL DumpRun(void*, const CabbirdDumpRequestV1* request, CabbirdDumpResultV1* result) {
-    if (!result || result->struct_size < sizeof(*result) || !request || request->struct_size < sizeof(*request))
+    // The class filter is appended, so the minimum accepted request is the size before it; callers
+    // that send the older size simply get an unfiltered walk.
+    constexpr std::uint32_t kClassFilterOffset = offsetof(CabbirdDumpRequestV1, class_filter);
+    constexpr std::uint32_t kClassFilterEnd = kClassFilterOffset + sizeof(request->class_filter_size);
+    if (!result || result->struct_size < sizeof(*result) || !request || request->struct_size < kClassFilterOffset)
         return MakeStatus(CABBIRD_STATUS_V1_INVALID_ARGUMENT);
+    const bool has_class_filter = request->struct_size >= kClassFilterEnd;
     constexpr std::uint32_t flags = CABBIRD_DUMP_V1_FIELDS | CABBIRD_DUMP_V1_METHODS |
         CABBIRD_DUMP_V1_PROPERTIES | CABBIRD_DUMP_V1_INTERFACES | CABBIRD_DUMP_V1_METADATA;
     if (!(request->flags & flags) || (request->flags & ~flags) ||
         (request->image_filter_size && !request->image_filter) ||
-        (request->output_path_length && !request->output_path) || (request->metadata_path_length && !request->metadata_path))
+        (request->output_path_length && !request->output_path) || (request->metadata_path_length && !request->metadata_path) ||
+        (has_class_filter && request->class_filter_size && !request->class_filter))
         return MakeStatus(CABBIRD_STATUS_V1_INVALID_ARGUMENT, "Invalid dump flags or string span");
     PendingDump pending;
     pending.options.include_fields = (request->flags & CABBIRD_DUMP_V1_FIELDS) != 0;
@@ -1375,6 +1381,8 @@ CabbirdStatusV1 CABBIRD_CALL DumpRun(void*, const CabbirdDumpRequestV1* request,
     pending.options.max_classes_per_image = request->max_classes_per_image;
     pending.options.max_methods_per_class = request->max_methods_per_class;
     pending.options.method_image_filter = SplitMethodImageFilter(request->image_filter, request->image_filter_size);
+    if (has_class_filter && request->class_filter_size)
+        pending.options.class_filter.assign(request->class_filter, request->class_filter_size);
     pending.options.progress = OnDumpProgress;
     if (request->output_path_length) pending.output_path.assign(request->output_path, request->output_path_length);
     if (request->metadata_path_length) pending.options.metadata_path.assign(request->metadata_path, request->metadata_path_length);

@@ -795,6 +795,9 @@ bool CollectTypeSystemBatch(DumpSnapshot& snapshot, DumpCaptureCursor& cursor,
             DumpClassSnapshot next;
             const auto faults_before = g_contained_faults.load();
             next.name = QualifyClass(klass);
+            // A class filter bounds the walk: the unfiltered field dump is unusable on this target.
+            if (!options.class_filter.empty() && next.name.find(options.class_filter) == std::string::npos)
+                continue;
             next.value_type = api.il2cpp_class_is_valuetype && api.il2cpp_class_is_valuetype(klass);
             auto* parent = api.il2cpp_class_get_parent ? api.il2cpp_class_get_parent(klass) : nullptr;
             if (parent) next.parent = QualifyClass(parent);
