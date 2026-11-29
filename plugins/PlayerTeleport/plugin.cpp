@@ -1679,6 +1679,8 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** output) n
 }
 CabbirdStatusV1 CABBIRD_CALL Start(void* raw) noexcept {
     auto& c = *static_cast<Context*>(raw);
+    if (c.input && c.settings.trackedKey != 0 && !Succeeded(BindHotkey(c, 1, c.settings.trackedKey)))
+        LogFailure(c, c.text.Text("error.hotkey", "Could not register the hotkey"));
     if (c.input && c.settings.tracedKey != 0 && !Succeeded(BindHotkey(c, 2, c.settings.tracedKey)))
         LogFailure(c, c.text.Text("error.hotkey", "Could not register the hotkey"));
     if (c.input && c.settings.sideKey != 0 && !Succeeded(BindHotkey(c, 3, c.settings.sideKey)))
