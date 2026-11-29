@@ -35,6 +35,7 @@
     "error.verification": "玩家传送校验失败（状态 {0}）",
     "tab.manual": "手动传送",
     "tab.tracked": "追踪目标",
+    "tracked.target_line_named": "追踪任务 {0}「{1}」：({2}, {3}, {4})",
     "tracked.target_line": "追踪任务 {0}：({1}, {2}, {3})",
     "tracked.teleport_target": "传送到主线追踪目标",
     "log.no_traced_target": "当前没有可用的追踪目标坐标",

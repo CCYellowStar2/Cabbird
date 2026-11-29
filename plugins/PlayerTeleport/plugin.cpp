@@ -101,6 +101,9 @@ struct Context {
     std::atomic<std::int32_t> tracedTargetTask{};
     std::atomic<double> tracedTargetX{}, tracedTargetY{}, tracedTargetZ{};
     std::atomic_bool teleportTracedTarget{}, hotkeyTracedTarget{}, pendingTracedTarget{};
+    // Display names, read from the task metadata the manager already loads.
+    std::atomic<std::shared_ptr<const std::string>> tracedTargetName;
+    std::atomic<std::shared_ptr<const std::string>> sideTargetName;
     std::atomic_bool sideTargetValid{};
     std::atomic<std::int32_t> sideTargetTask{};
     std::atomic<double> sideTargetX{}, sideTargetY{}, sideTargetZ{};
@@ -708,6 +711,46 @@ class TrackedReader final {
                 if (exception != nullptr) mapManager = nullptr;
             }
         }
+        // The manager already loads the task metadata for the HUD, and that carries the name.
+        const auto task_name = [&](std::int32_t task) {
+            if (taskManager == nullptr || task <= 0) return std::string();
+            auto* managerClass = api_->il2cpp_object_get_class(taskManager);
+            const auto* meta = api_->il2cpp_class_get_method_from_name(managerClass,
+                                                                      "TryGetLoadedTaskMetadata", 1);
+            if (meta == nullptr) return std::string();
+            auto value = task;
+            void* arguments[]{&value};
+            CabbirdIl2CppObjectV1* exception = nullptr;
+            auto* metadata = api_->il2cpp_runtime_invoke(meta, taskManager, arguments, &exception);
+            if (metadata == nullptr || exception != nullptr) return std::string();
+
+            auto* name = api_->il2cpp_class_get_field_from_name(api_->il2cpp_object_get_class(metadata),
+                                                                "<mainTaskName>k__BackingField");
+            if (name == nullptr) return std::string();
+
+            CabbirdIl2CppObjectV1* text = nullptr;
+            api_->il2cpp_field_get_value(metadata, name, &text);
+            if (text == nullptr) return std::string();
+
+            const auto length = api_->il2cpp_string_length(text);
+            auto* chars = api_->il2cpp_string_chars(text);
+            std::string out;
+            for (std::int32_t index{}; chars != nullptr && index < length && index < 96; ++index) {
+                const std::uint32_t code = chars[index];
+                if (code < 0x80)
+                    out.push_back(static_cast<char>(code));
+                else if (code < 0x800) {
+                    out.push_back(static_cast<char>(0xC0 | (code >> 6)));
+                    out.push_back(static_cast<char>(0x80 | (code & 0x3F)));
+                } else {
+                    out.push_back(static_cast<char>(0xE0 | (code >> 12)));
+                    out.push_back(static_cast<char>(0x80 | ((code >> 6) & 0x3F)));
+                    out.push_back(static_cast<char>(0x80 | (code & 0x3F)));
+                }
+            }
+            return out;
+
+        };
         std::string tried;
         for (const auto task : candidates) {
             CabbirdIl2CppObjectV1* traceInfo = nullptr;
@@ -768,6 +811,11 @@ class TrackedReader final {
                 tried += " " + std::to_string(task) + ":no-pos(" + std::to_string(worldMapId) + ")";
                 continue;
             }
+            const auto name = std::make_shared<const std::string>(task_name(task));
+            if (side)
+                context_.sideTargetName.store(name);
+            else
+                context_.tracedTargetName.store(name);
             if (side) {
                 context_.sideTargetX.store(found.x);
                 context_.sideTargetY.store(found.y);
@@ -1370,7 +1418,17 @@ void DrawTrackedTab(Context& c, const Model* model, bool live, bool available) {
     const auto target_row = [&](bool side) {
         const auto task = side ? c.sideTargetTask.load() : c.tracedTargetTask.load();
         const bool valid = side ? c.sideTargetValid.load() : c.tracedTargetValid.load();
-        if (valid) {
+        const auto name = side ? c.sideTargetName.load() : c.tracedTargetName.load();
+        const auto label = name && !name->empty() ? *name : std::string();
+        if (valid && !label.empty()) {
+            ui->text(ui->user,
+                     StringView(Format(c.text, "tracked.target_line_named",
+                                       "Traced task {0} \u300c{1}\u300d: ({2}, {3}, {4})",
+                                       {std::to_string(task), label,
+                                        Number(side ? c.sideTargetX.load() : c.tracedTargetX.load()),
+                                        Number(side ? c.sideTargetY.load() : c.tracedTargetY.load()),
+                                        Number(side ? c.sideTargetZ.load() : c.tracedTargetZ.load())})));
+        } else if (valid) {
             ui->text(ui->user,
                      StringView(Format(c.text, "tracked.target_line", "Traced task {0}: ({1}, {2}, {3})",
                                        {std::to_string(task),
