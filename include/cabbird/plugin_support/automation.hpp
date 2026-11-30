@@ -209,7 +209,8 @@ public:
                                    float distance, Accept accept, bool extendedDistance = false,
                                    std::int32_t* dispatchedSid = nullptr,
                                    int defaultMode = 0,
-                                   std::function<bool(CabbirdIl2CppObjectV1*, std::string_view)> objectAccept = {}) {
+                                   std::function<bool(CabbirdIl2CppObjectV1*, std::string_view)> objectAccept = {},
+                                   bool hitCollections = false) {
         if (!PlayerValid(player)) return false;
         const auto* blocked = m.Resolve(r, m.Find(r, "Lens.Gameplay.Modules.Azur.WorldAdapter"),
             "IsBlockBattleByUI", "System.Boolean", {}, true);
@@ -267,6 +268,60 @@ public:
                     }
                     if (!isChest) continue;
                 }
+            }
+            // A node that needs one hit with the gathering tool answers its own button only by
+            // starting the process: the damage step is asked from the unit behind it, and the server
+            // decides the outcome.
+            if (hitCollections && name.ends_with(".HitCollectionAction")) {
+                if (!m.Value<bool>(r, object, "get_CanTrigger", "System.Boolean")) continue;
+                // The server only accepts a hit from inside the gathering range, so asking from the
+                // pickup distance of the plugin would only be dropped.
+                const auto reach = std::min<double>(distance, 5.0);
+                if (!InDistance(point, player, reach)) continue;
+                auto sid = m.Value<std::int32_t>(r, object, "GetSID", "System.Int32");
+                const auto now = GetTickCount64();
+                if (sid == lastHitSid_ && now - lastHitTick_ < 300) continue;
+                // The unit behind the node is asked by its map object id, while the interaction itself
+                // carries an id of its own, so both are tried.
+                std::vector<std::int32_t> ids;
+                if (auto* host = m.Invoke(r, m.Member(r, object, "get_Host", kHost), object)) {
+                    if (auto* entity = m.Invoke(r, m.Member(r, host, "GetWorldEntity",
+                                                            "Lens.Gameplay.Modules.BigWorld.WorldEntity"),
+                                                host)) {
+                        auto worldId = m.Value<std::int32_t>(r, entity, "GetWorldGuid", "System.Int32");
+                        if (worldId > 0) ids.push_back(worldId);
+                    }
+                }
+                ids.push_back(sid);
+                bool hit{};
+                for (const auto candidate : ids) {
+                    if (hit) break;
+                    for (const char* getter : {"GetBreakableItem", "GetBreakableItemByGuid"}) {
+                        const auto* getUnit = m.Member(r, action.get(), getter,
+                                                       "Azur.Gameplay.Units.World.BreakableItem",
+                                                       {"System.Int32"});
+                        if (getUnit == nullptr) continue;
+                        auto mapId = candidate;
+                        void* unitArgs[]{&mapId};
+                        Root unit(r, m.Invoke(r, getUnit, action.get(), unitArgs));
+                        if (!unit.get()) continue;
+                        const auto* destroy = m.Member(r, unit.get(), "OnDamageToDestroy", "System.Void",
+                                                       {"UnityEngine.Vector3"});
+                        if (destroy == nullptr) continue;
+                        auto aim = point;
+                        void* destroyArgs[]{&aim};
+                        Root ignored(r, m.Invoke(r, destroy, unit.get(), destroyArgs));
+                        hit = true;
+                        break;
+                    }
+                }
+                if (!hit) continue;
+                lastHitSid_ = sid;
+                lastHitTick_ = now;
+                // The rotation stays where it is: the same node is wanted again as soon as its
+                // cooldown allows, while the cooldown itself lets the other objects be seen.
+                if (dispatchedSid) *dispatchedSid = sid;
+                return true;
             }
             // Do not overlap an animation/callback already owned by the game.
             if (m.Field<std::int32_t>(r, action.get(), "m_InteractAnimProcessID", "System.Int32") != -1) continue;
@@ -349,6 +404,9 @@ private:
     const Method* click_{};
     std::int32_t clickReason_{};
     std::size_t nextObject_{};
+    // One hit per node per moment: the same node would otherwise be asked on every tick.
+    std::int32_t lastHitSid_{};
+    std::uint64_t lastHitTick_{};
 };
 
 struct Hook final {

@@ -57,7 +57,8 @@ bool EndsWith(std::string_view text, std::string_view suffix) {
     return text.size() >= suffix.size() && text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
 }
 bool Accept(const Settings& s, std::string_view action) {
-    if (action == kCollectionAction) return s.categories[1] != 0;
+    // A gathering node answers a hit rather than a button, but it is collected all the same.
+    if (action == kCollectionAction || action.ends_with(".HitCollectionAction")) return s.categories[1] != 0;
     if (action == kAstraxiomAction) return s.categories[2] != 0;
     // The default class carries the world chests as well as the plain interactions, so both the
     // chest switch and the "all default interactions" switch reach it.
@@ -388,7 +389,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV1* api) noex
                                                           "UnityEngine.Vector3");
                 if (c.chests.NearChest({point.x, point.y, point.z}, 2.5)) return true;
                 return c.chests.NamedAsChest(c.methods, runtime, object);
-            })) {
+            }, options->categories[1] != 0)) {
             const auto message = "Auto Loot: native interaction dispatched sid=" + std::to_string(sid);
             c.core->log(c.core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                 StringView(message));
