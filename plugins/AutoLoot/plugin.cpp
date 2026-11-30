@@ -69,7 +69,7 @@ public:
         service_ = m.Resolve(r, scene, "get_service", "Azur.Gameplay.World.Service.SceneService", {}, true);
         if (!byType_ || !host_ || !entity_ || !guid_ || !service_) return false;
         for (const char* name : {"Chest", "ChestWooden", "ChestSilver", "ChestIron", "ChestGold",
-                                 "PuzzleChestItem"}) {
+                                 "PuzzleChestItem", "ChestEnemies"}) {
             auto* field = api.il2cpp_class_get_field_from_name(kinds, name);
             if (field == nullptr) continue;
             std::int32_t value{};
@@ -82,6 +82,7 @@ public:
     bool Ready() const { return ready_; }
     void Refresh(Metadata& m, const Runtime& r) {
         ids_.clear();
+
         auto* sceneService = m.Invoke(r, service_, nullptr, nullptr);
         if (sceneService == nullptr) return;
         auto* map = m.Field<CabbirdIl2CppObjectV1*>(r, sceneService, "map",
@@ -101,6 +102,7 @@ public:
             if (items == nullptr) continue;
             const auto* base =
                 reinterpret_cast<const std::uint8_t*>(items) + api.il2cpp_array_object_header_size();
+
             for (std::int32_t index{}; index < size && index < 4096; ++index) {
                 std::int32_t id{};
                 std::memcpy(&id, base + static_cast<std::size_t>(index) * sizeof(std::int32_t), sizeof(id));
@@ -198,7 +200,9 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV1* api) noex
         if (c.chests.Ready() && GetTickCount64() >= c.chestsNext) {
             c.chestsNext = GetTickCount64() + 2000;
             c.chests.Refresh(c.methods, runtime);
+
         }
+
         std::int32_t sid{};
 
         if (c.interactions.Run(c.methods, runtime, player, std::clamp(options->distance, 1.f, kMaximumDistance),
@@ -211,6 +215,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV1* api) noex
             c.core->log(c.core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                 StringView(message));
         }
+
 
         return Ok();
     } catch (const std::exception& e) { Failure(c, e.what()); }
