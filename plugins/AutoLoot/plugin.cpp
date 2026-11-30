@@ -15,14 +15,35 @@ constexpr float kMaximumDistance = 200.f;
 struct Settings {
     int enabled{};
     float distance{kMaximumDistance};
-    // Chest hints only announce a chest; they are off by default now that the chest itself opens.
-    std::array<int, 5> categories{1, 1, 1, 0, 0};
+    // Chests, collections, astraxioms and every default interaction. The last one is off: it is
+    // the switch that also clicks what is not a chest.
+    std::array<int, 4> categories{1, 1, 1, 0};
     bool operator==(const Settings&) const = default;
 };
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Settings, enabled, distance, categories)
+// Written by hand: an older build stored five switches, and the fourth one (chest hints) is gone.
+// Reading it by meaning keeps the switches a player already chose instead of resetting them.
+void to_json(Json& j, const Settings& s) {
+    j = {{"enabled", s.enabled}, {"distance", s.distance}, {"categories", s.categories}};
+}
+void from_json(const Json& j, Settings& s) {
+    s.enabled = j.value("enabled", s.enabled);
+    s.distance = j.value("distance", s.distance);
+    const auto found = j.find("categories");
+    if (found == j.end() || !found->is_array()) return;
+    const auto& stored = *found;
+    if (stored.size() == 4) {
+        for (std::size_t index{}; index < 4; ++index) s.categories[index] = stored[index].get<int>();
+    } else if (stored.size() == 5) {
+        // 0 chests, 1 collections, 2 astraxioms, 3 chest hints (dropped), 4 all default interactions.
+        s.categories[0] = stored[0].get<int>();
+        s.categories[1] = stored[1].get<int>();
+        s.categories[2] = stored[2].get<int>();
+        s.categories[3] = stored[4].get<int>();
+    }
+}
 Json Schema() {
     return ObjectSchema({{"enabled", ToggleSchema()}, {"distance", NumberSchema(1, kMaximumDistance)},
-        {"categories", ArraySchema(5, ToggleSchema())}});
+        {"categories", ArraySchema(4, ToggleSchema())}});
 }
 bool Valid(const Settings& s) {
     return Toggle(s.enabled) && Range(s.distance, 1, kMaximumDistance) && std::all_of(s.categories.begin(), s.categories.end(), Toggle);
@@ -357,7 +378,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV1* api) noex
 
         if (c.interactions.Run(c.methods, runtime, player, std::clamp(options->distance, 1.f, kMaximumDistance),
             [&](std::string_view action) { return Accept(*options, action); }, true, &sid,
-            options->categories[4] != 0 ? 2 : 1,
+            options->categories[3] != 0 ? 2 : 1,
             [&](CabbirdIl2CppObjectV1* object, std::string_view) {
                 const auto id = c.chests.IdOf(c.methods, runtime, object);
                 if (c.chests.Contains(id) || c.chests.MatchesUnit(c.methods, runtime, id)) return true;
