@@ -1180,12 +1180,17 @@ class TrackedReader final {
             }
             return nodes.emplace(scene, place).first->second;
         };
+        // The world maps of the game are only a fallback for a task that names no scene. When the
+        // player stands somewhere else, a node of those maps names a place in a scene the player is
+        // not in, so nothing is reported instead of something wrong.
+        const bool worldLayer = here == 100 || here == 101 || here == 200;
         const auto anyWorldNode = [&]() -> const NodePlace& {
+            static const NodePlace none{};
+            if (here > 0 && !worldLayer) return none;
             for (const std::int32_t scene : {100, 101, 200}) {
                 const auto& place = nodeFor(scene);
                 if (place.found) return place;
             }
-            static const NodePlace none{};
             return none;
         };
         std::string tried;
