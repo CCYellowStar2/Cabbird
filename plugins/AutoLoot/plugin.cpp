@@ -150,7 +150,6 @@ struct Context {
     Hook update;
     std::atomic<bool> running{}, updated{};
     ULONGLONG next{};
-    ULONGLONG rejectLogNext{};
     ULONGLONG reportNext{};
     std::mutex logMutex;
     std::string lastFailure;
@@ -212,6 +211,7 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV1* api) noex
             c.core->log(c.core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                 StringView(message));
         }
+
         return Ok();
     } catch (const std::exception& e) { Failure(c, e.what()); }
       catch (...) { Failure(c, "Unexpected Game callback failure"); }
