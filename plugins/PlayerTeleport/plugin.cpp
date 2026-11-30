@@ -644,6 +644,17 @@ class TrackedReader final {
                     api_->il2cpp_field_get_value(localMap, field, &mapId);
             }
         }
+        // The map cache is empty inside a task scene, but the world still knows which scene it runs.
+        // Reading it here keeps every scene comparison on real ids instead of guessing a layer.
+        if (mapId <= 0) {
+            if (const auto* get = api_->il2cpp_class_get_method_from_name(worldClass, "get_CurWorldId", 0)) {
+                CabbirdIl2CppObjectV1* exception = nullptr;
+                auto* boxed = api_->il2cpp_runtime_invoke(get, nullptr, nullptr, &exception);
+                if (boxed != nullptr && exception == nullptr) {
+                    mapId = *static_cast<std::int32_t*>(api_->il2cpp_object_unbox(boxed));
+                }
+            }
+        }
         if (mapId > 0) context_.currentMapId.store(static_cast<std::uint32_t>(mapId));
         return mapId;
     }
@@ -1287,17 +1298,16 @@ class TrackedReader final {
                 return true;
             };
             const bool triggerInScene = haveTrigger && (triggerScene == 0 || here <= 0 || triggerScene == here);
-            // The objective's own scene decides how it is read: within the scene the map knows the
-            // exact place, while for another map only the node of the task carries the place - the
-            // map create position is just the entrance of that map.
-            const auto targetScene = hudScene != 0 ? hudScene : nodeScene;
-            const bool targetWorldLayer = targetScene == 100 || targetScene == 101 || targetScene == 200;
-            const bool crossScene = (targetScene != 0 && here > 0 && targetScene != here) ||
-                (here <= 0 && targetWorldLayer);
+            // The objective's own scene decides how it is read, and the place that is finally used
+            // decides whether the game has to move the player: a node of this scene beats everything,
+            // because the map of another scene would only answer with its entrance.
+            const bool nodeInThisScene = haveNode && nodeScene != 0 && here > 0 && nodeScene == here;
+            std::int32_t chosenScene{};
             const auto byNode = [&]() {
                 if (!haveNode) return false;
                 found = nodePosition;
                 resolved = true;
+                chosenScene = nodeScene;
                 worldMapId = 0;
                 LogInfo(context_, "traced target: the node of the task gave the place, scene " +
                                    std::to_string(nodeScene));
@@ -1306,24 +1316,19 @@ class TrackedReader final {
             if (triggerInScene) {
                 found = triggerPosValue;
                 resolved = true;
+                chosenScene = triggerScene != 0 ? triggerScene : here;
                 worldMapId = 0;
                 LogInfo(context_, "traced target: the trigger of the task gave the place, scene " +
                                    std::to_string(triggerScene));
-            } else if (crossScene || targetScene == 0) {
-                // When neither the trace info nor the node names a scene the relation is unknown. The
-                // node still carries the scene of its own place, so it is the safer first try.
-                // The node of the task is the only source that names the place inside the other map.
-                // The map itself knows the entrance of that map, which is still better than nothing.
-                if (!byNode() && !(byMap() || byTable()))
-                    LogInfo(context_, "traced target: another map holds the task, no place found");
-            } else if (byMap() || byTable()) {
+            } else if (nodeInThisScene) {
+                byNode();
+            } else if ((hudScene == 0 || hudScene == here) && (byMap() || byTable())) {
                 resolved = true;
-            } else if (nodeInScene) {
-                byNode();
-            } else if (haveNode) {
-                byNode();
-            }
-            if (!resolved) {
+                chosenScene = hudScene != 0 ? hudScene : here;
+            } else if (byNode()) {
+                // The node of the task is the only source that names a place inside another scene.
+                LogInfo(context_, "traced target: another scene holds the task");
+            }            if (!resolved) {
                 tried += " " + std::to_string(task) + ":no-pos(" + std::to_string(worldMapId) + ")";
                 continue;
             }
@@ -1342,8 +1347,8 @@ class TrackedReader final {
                 // is the same kind of number as the map the player is in.
                 // An unreadable current map is not a different map: inside task scenes the game
                 // reports none, and treating that as "elsewhere" would block the local teleport.
-                context_.tracedTargetCrossMap.store(crossScene);
-                LogInfo(context_, "traced target: the task is in the map " + std::to_string(targetScene) +
+                context_.tracedTargetCrossMap.store(chosenScene != 0 && here > 0 && chosenScene != here);
+                LogInfo(context_, "traced target: the task is in the map " + std::to_string(chosenScene) +
                                    ", the player is in the map " + std::to_string(here));
             }
             if (side) {
