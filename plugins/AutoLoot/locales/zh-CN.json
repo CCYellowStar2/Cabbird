@@ -6,10 +6,9 @@
     "plugin.description": "通过原生交互拾取附近物品",
     "settings.enabled": "启用自动拾取",
     "settings.distance": "拾取距离（米）",
-    "settings.chests": "战斗宝箱",
+    "settings.chests": "宝箱（世界金箱/木箱/战斗箱等）",
     "settings.collections": "采集物",
     "settings.astraxioms": "星轴",
-    "settings.chest-tips": "宝箱交互",
-    "settings.default": "默认交互"
+    "settings.default-all": "默认交互（全部，可能误触，一般无需开启）"
   }
 }

@@ -1,4 +1,7 @@
 #include "cabbird/plugin_support/automation.hpp"
+#include <cstring>
+#include <unordered_set>
+#include <vector>
 
 namespace {
 namespace sdk = cabbird::sdk;
@@ -12,7 +15,8 @@ constexpr float kMaximumDistance = 200.f;
 struct Settings {
     int enabled{};
     float distance{kMaximumDistance};
-    std::array<int, 5> categories{1, 1, 1, 1, 1};
+    // Chest hints only announce a chest; they are off by default now that the chest itself opens.
+    std::array<int, 5> categories{1, 1, 1, 0, 0};
     bool operator==(const Settings&) const = default;
 };
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Settings, enabled, distance, categories)
@@ -23,19 +27,107 @@ Json Schema() {
 bool Valid(const Settings& s) {
     return Toggle(s.enabled) && Range(s.distance, 1, kMaximumDistance) && std::all_of(s.categories.begin(), s.categories.end(), Toggle);
 }
-// Exact runtime identities from AzurPromilia-dump-1.0.cs; no subclass wildcard.
-constexpr const char* kActions[]{
-    "Azur.Gameplay.World.WorldInteract.ChestEnemyAction",
-    "Azur.Gameplay.World.WorldInteract.SimpleCollectionAction",
-    "Azur.Gameplay.World.WorldInteract.PickupAstraxiomAction",
-    "Azur.Gameplay.World.WorldInteract.ChestTipsAction",
-    "Azur.Gameplay.World.WorldInteract.DefaultWorldInteractAction"
-};
+// The two plain classes are the ones the plugin has always taken; world chests arrive as the
+// default class instead, and chest-specific classes all end with `ChestAction`.
+constexpr auto kCollectionAction = "Azur.Gameplay.World.WorldInteract.SimpleCollectionAction";
+constexpr auto kAstraxiomAction = "Azur.Gameplay.World.WorldInteract.PickupAstraxiomAction";
+constexpr auto kDefaultAction = "Azur.Gameplay.World.WorldInteract.DefaultWorldInteractAction";
+bool EndsWith(std::string_view text, std::string_view suffix) {
+    return text.size() >= suffix.size() && text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
 bool Accept(const Settings& s, std::string_view action) {
-    for (std::size_t i{}; i < std::size(kActions); ++i)
-        if (action == kActions[i]) return s.categories[i] != 0;
+    if (action == kCollectionAction) return s.categories[1] != 0;
+    if (action == kAstraxiomAction) return s.categories[2] != 0;
+    // The default class carries the world chests as well as the plain interactions, so both the
+    // chest switch and the "all default interactions" switch reach it.
+    if (action == kDefaultAction) return s.categories[0] != 0 || s.categories[3] != 0;
+    // Enemy, dungeon, world boss and random chests each have their own class; the chest switch
+    // covers them all.
+    if (EndsWith(action, "ChestAction")) return s.categories[0] != 0;
     return false;
 }
+// Chests are told apart from the other default interactions by the map's own object type, the same
+// way the Collectibles plugin does it: every chest kind is asked for the ids of its objects in the
+// current scene, so neither a hint object nor a distance is involved.
+class ChestObjects final {
+public:
+    bool Bind(Metadata& m, const Runtime& r) {
+        const auto& api = r.Functions();
+        auto* kinds = m.Find(r, "Lens.Gameplay.Modules.Azur.EWorldObjectType");
+        auto* local = m.Find(r, "Azur.Gameplay.World.Service.Map.LocalMap");
+        auto* object = m.Find(r, "Azur.Gameplay.World.WorldInteract.WorldInteractObject");
+        auto* host = m.Find(r, "Azur.Gameplay.World.WorldInteract.WorldInteractHost");
+        auto* entity = m.Find(r, "Lens.Gameplay.Modules.BigWorld.WorldEntity");
+        auto* scene = m.Find(r, "Lens.Gameplay.Modules.Azur.AzurWorld");
+        if (!kinds || !local || !object || !host || !entity || !scene) return false;
+        byType_ = m.Resolve(r, local, "GetObjectsIdByType", kIntList,
+                            {"Lens.Gameplay.Modules.Azur.EWorldObjectType"}, false);
+        host_ = m.Resolve(r, object, "get_Host", "Azur.Gameplay.World.WorldInteract.WorldInteractHost", {}, false);
+        entity_ = m.Resolve(r, host, "GetWorldEntity", "Lens.Gameplay.Modules.BigWorld.WorldEntity", {}, false);
+        guid_ = m.Resolve(r, entity, "GetWorldGuid", "System.Int32", {}, false);
+        service_ = m.Resolve(r, scene, "get_service", "Azur.Gameplay.World.Service.SceneService", {}, true);
+        if (!byType_ || !host_ || !entity_ || !guid_ || !service_) return false;
+        for (const char* name : {"Chest", "ChestWooden", "ChestSilver", "ChestIron", "ChestGold",
+                                 "PuzzleChestItem"}) {
+            auto* field = api.il2cpp_class_get_field_from_name(kinds, name);
+            if (field == nullptr) continue;
+            std::int32_t value{};
+            api.il2cpp_field_static_get_value(field, &value);
+            types_.push_back(value);
+        }
+        ready_ = !types_.empty();
+        return ready_;
+    }
+    bool Ready() const { return ready_; }
+    void Refresh(Metadata& m, const Runtime& r) {
+        ids_.clear();
+        auto* sceneService = m.Invoke(r, service_, nullptr, nullptr);
+        if (sceneService == nullptr) return;
+        auto* map = m.Field<CabbirdIl2CppObjectV1*>(r, sceneService, "map",
+                                                    "Azur.Gameplay.World.Service.Map.MapService");
+        if (map == nullptr) return;
+        auto* local = m.Field<CabbirdIl2CppObjectV1*>(r, map, "m_Local",
+                                                      "Azur.Gameplay.World.Service.Map.LocalMap");
+        if (local == nullptr) return;
+        const auto& api = r.Functions();
+        for (const auto type : types_) {
+            auto argument = type;
+            void* args[]{&argument};
+            auto* list = m.Invoke(r, byType_, local, args);
+            if (list == nullptr) continue;
+            const auto size = m.Field<std::int32_t>(r, list, "_size", "System.Int32");
+            auto* items = m.Field<CabbirdIl2CppObjectV1*>(r, list, "_items", "System.Int32[]");
+            if (items == nullptr) continue;
+            const auto* base =
+                reinterpret_cast<const std::uint8_t*>(items) + api.il2cpp_array_object_header_size();
+            for (std::int32_t index{}; index < size && index < 4096; ++index) {
+                std::int32_t id{};
+                std::memcpy(&id, base + static_cast<std::size_t>(index) * sizeof(std::int32_t), sizeof(id));
+                if (id > 0) ids_.insert(id);
+            }
+        }
+    }
+    bool Contains(std::int32_t id) const { return id > 0 && ids_.count(id) != 0; }
+    // The map object the interaction belongs to, or 0 when the game cannot name one.
+    std::int32_t IdOf(Metadata& m, const Runtime& r, CabbirdIl2CppObjectV1* interaction) const {
+        if (interaction == nullptr) return 0;
+        auto* host = m.Invoke(r, host_, interaction, nullptr);
+        if (host == nullptr) return 0;
+        auto* entity = m.Invoke(r, entity_, host, nullptr);
+        if (entity == nullptr) return 0;
+        return m.Value<std::int32_t>(r, entity, "GetWorldGuid", "System.Int32");
+    }
+private:
+    static constexpr auto kIntList = "System.Collections.Generic.List<System.Int32>";
+    const CabbirdMethodInfoV1* byType_{};
+    const CabbirdMethodInfoV1* host_{};
+    const CabbirdMethodInfoV1* entity_{};
+    const CabbirdMethodInfoV1* guid_{};
+    const CabbirdMethodInfoV1* service_{};
+    std::vector<std::int32_t> types_;
+    std::unordered_set<std::int32_t> ids_;
+    bool ready_{};
+};
 struct Context {
     explicit Context(const CabbirdHostApiV1* host) : text(host) {}
     sdk::Localizer text;
@@ -50,10 +142,15 @@ struct Context {
     const CabbirdWindowServiceV1* windows{};
     CabbirdGenerationHandleV1 window{};
     Metadata methods;
+    ChestObjects chests;
+    bool chestsTried{};
+    ULONGLONG chestsNext{};
     Interactions interactions;
     Hook update;
     std::atomic<bool> running{}, updated{};
     ULONGLONG next{};
+    ULONGLONG rejectLogNext{};
+    ULONGLONG reportNext{};
     std::mutex logMutex;
     std::string lastFailure;
 };
@@ -91,9 +188,25 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV1* api) noex
         const auto options = c.options.load();
         if (!options || !options->enabled) return Ok();
         const auto player = ReadPlayer(c.player);
+        if (!c.chests.Ready() && !c.chestsTried) {
+            c.chestsTried = true;
+            if (!c.chests.Bind(c.methods, runtime)) {
+                c.core->log(c.core->user, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+                    StringView("Auto Loot: the chest object types of the map are unavailable"));
+            }
+        }
+        if (c.chests.Ready() && GetTickCount64() >= c.chestsNext) {
+            c.chestsNext = GetTickCount64() + 2000;
+            c.chests.Refresh(c.methods, runtime);
+        }
         std::int32_t sid{};
+
         if (c.interactions.Run(c.methods, runtime, player, std::clamp(options->distance, 1.f, kMaximumDistance),
-            [&](std::string_view action) { return Accept(*options, action); }, true, &sid)) {
+            [&](std::string_view action) { return Accept(*options, action); }, true, &sid,
+            options->categories[4] != 0 ? 2 : 1,
+            [&](CabbirdIl2CppObjectV1* object, std::string_view) {
+                return c.chests.Contains(c.chests.IdOf(c.methods, runtime, object));
+            })) {
             const auto message = "Auto Loot: native interaction dispatched sid=" + std::to_string(sid);
             c.core->log(c.core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                 StringView(message));
@@ -188,8 +301,10 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
             ui->checkbox(ui->user, StringView(c.text.Text("settings.chests", "Enemy chests")), &c.settings.categories[0]);
             ui->checkbox(ui->user, StringView(c.text.Text("settings.collections", "Collections")), &c.settings.categories[1]);
             ui->checkbox(ui->user, StringView(c.text.Text("settings.astraxioms", "Astraxioms")), &c.settings.categories[2]);
-            ui->checkbox(ui->user, StringView(c.text.Text("settings.chest-tips", "Chest interactions")), &c.settings.categories[3]);
-            ui->checkbox(ui->user, StringView(c.text.Text("settings.default", "Default interactions")), &c.settings.categories[4]);
+
+
+    ui->checkbox(ui->user, StringView(c.text.Text("settings.default-all", "All default interactions")),
+        &c.settings.categories[3]);
         }
         if (before != c.settings) {
             c.options.store(std::make_shared<const Settings>(c.settings));
