@@ -140,6 +140,13 @@ struct Context {
     std::atomic_bool settleArmed{};
     double settleTimer{};
     std::atomic_bool verifyArmed{};
+    // Counts the reads of one click. The first read of the game can still answer with the step that
+    // was just finished, so a click reads once more before anything is moved.
+    int confirmReads{};
+    // The last place the plugin moved the player to. A read that answers with it again is the step
+    // that was just finished, so only that case is worth a second look before moving.
+    std::array<double, 3> lastMoveTarget{};
+    bool lastMoveValid{};
     // Where the player stood when the teleport was queued. The check asks whether the player moved
     // at all, not whether the landing point equals the target: a dungeon floor or a wall can leave a
     // few metres between the two, and repeating the write would only move the player again.
@@ -1368,9 +1375,12 @@ class TrackedReader final {
                 LogInfo(context_, "traced target: the trigger of the task gave the place, scene " +
                                    std::to_string(triggerScene));
             } else if (inSceneTask) {
-                if (!takeMap()) {
-                    if (inSceneNode.found && inSceneNode.scene == here) useNode(inSceneNode);
-                    else if (taskNode.found) useNode(taskNode);
+                // The node of the task holds the place the game marks for the objective, which is the
+                // exact point; the map entry is the place the object is created at and can sit a few
+                // metres off it, so it is only the fallback.
+                if (inSceneNode.found && inSceneNode.scene == here) useNode(inSceneNode);
+                else if (!takeMap()) {
+                    if (taskNode.found) useNode(taskNode);
                     else if (const auto& world = anyWorldNode(); world.found) useNode(world);
                 }
             } else if (taskNode.found) {
@@ -1797,10 +1807,24 @@ void CABBIRD_CALL Update(void* raw, double delta) noexcept {
                 c.readGeneration = player.generation;
                 static_cast<void>(c.il2cpp->with_runtime(c.il2cpp->user, ReadTracedTargetCallback, &c));
                 if (c.pendingTracedTarget.exchange(false)) {
-                    if (c.tracedTargetValid.load())
-                        c.teleportTracedTarget.store(true);
-                    else
+                    if (!c.tracedTargetValid.load()) {
+                        c.confirmReads = 0;
                         LogFailure(c, c.text.Text("log.no_traced_target", "No traced target position is available"));
+                    } else if (c.confirmReads < 1 && c.lastMoveValid &&
+                               std::abs(c.lastMoveTarget[0] - c.tracedTargetX.load()) < 2.0 &&
+                               std::abs(c.lastMoveTarget[1] - c.tracedTargetY.load()) < 2.0 &&
+                               std::abs(c.lastMoveTarget[2] - c.tracedTargetZ.load()) < 2.0) {
+                        // The game can still answer with the step that was just finished. Read once
+                        // more after a short wait and move on the answer of that read.
+                        ++c.confirmReads;
+                        LogInfo(c, "reached the target, reading it once more before moving");
+                        c.pendingTracedTarget.store(true);
+                        c.settleArmed.store(true);
+                        c.settleTimer = 0.3;
+                    } else {
+                        c.confirmReads = 0;
+                        c.teleportTracedTarget.store(true);
+                    }
                 }
             } else if (c.pendingTracedTarget.load()) {
                 // The world is still being placed after the jump, so the read cannot happen yet. Keep
@@ -1854,13 +1878,27 @@ void CABBIRD_CALL Update(void* raw, double delta) noexcept {
             } else {
                 const std::array<double, 3> position{c.tracedTargetX.load(), c.tracedTargetY.load(),
                                                      c.tracedTargetZ.load()};
-                if (live && c.teleport && c.tracedTargetValid.load()) {
+                const auto tx = player.position[0] - position[0];
+                const auto ty = player.position[1] - position[1];
+                const auto tz = player.position[2] - position[2];
+                const auto toTarget = std::sqrt(tx * tx + ty * ty + tz * tz);
+                // A place that is where the player already stands is the step that was just finished:
+                // the game has not published the next one yet, and moving there would go backwards.
+                if (live && c.tracedTargetValid.load() && toTarget < 3.0 && c.retries < 2) {
+                    ++c.retries;
+                    LogInfo(c, "the place of the task is where the player stands, reading it again");
+                    c.settleArmed.store(true);
+                    c.settleTimer = 1.0;
+                } else if (live && c.teleport && c.tracedTargetValid.load()) {
+                    c.retries = 0;
                     if (!c.busy.load(std::memory_order_relaxed))
                         BeginMotionHold(c, player);
                     QueueToPosition(c, player, position);
                     if (!c.busy.load(std::memory_order_relaxed))
                         ReleaseMotionHold(c);
                     c.expected = position;
+                    c.lastMoveTarget = position;
+                    c.lastMoveValid = true;
                     c.verifyFrom = {player.position[0], player.position[1], player.position[2]};
                     c.verifyTimer = 2.5;
                     c.verifyArmed.store(true);
