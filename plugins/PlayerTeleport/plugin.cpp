@@ -1134,10 +1134,31 @@ class TrackedReader final {
         // The node of the followed task knows where the task stands, and unlike the trace info it is
         // there inside task scenes as well - the game only creates the trace info outside them.
         const auto here = ReadCurrentMap();
-        Vector3 nodePosition{};
-        std::int32_t nodeScene{};
-        std::string nodeName;
-        const bool haveNode = ReadTracedNode(nodePosition, nodeScene, nodeName, here);
+        struct NodePlace {
+            bool found{};
+            Vector3 position{};
+            std::int32_t scene{};
+            std::string name;
+        };
+        // Nodes are read for the scenes that matter and remembered for this read only: the scene of
+        // the player and the scene of the task at hand, both known at run time. Only when a task
+        // names no scene are the world maps of the game tried, so a map added later needs no edit.
+        std::map<std::int32_t, NodePlace> nodes;
+        const auto nodeFor = [&](std::int32_t scene) -> const NodePlace& {
+            const auto found = nodes.find(scene);
+            if (found != nodes.end()) return found->second;
+            NodePlace place{};
+            if (scene > 0) place.found = ReadTracedNode(place.position, place.scene, place.name, scene);
+            return nodes.emplace(scene, place).first->second;
+        };
+        const auto anyWorldNode = [&]() -> const NodePlace& {
+            for (const std::int32_t scene : {100, 101, 200}) {
+                const auto& place = nodeFor(scene);
+                if (place.found) return place;
+            }
+            static const NodePlace none{};
+            return none;
+        };
         std::string tried;
         for (const auto task : candidates) {
             CabbirdIl2CppObjectV1* traceInfo = nullptr;
@@ -1168,10 +1189,8 @@ class TrackedReader final {
                     }
                 }
             }
-            if (traceInfo == nullptr && !haveNode) {
-                tried += " " + std::to_string(task) + ":no-info";
-                continue;
-            }
+            // A candidate without a trace info is still worth reading: the node of the task may name
+            // the place even when the game created no trace info for it.
             std::int32_t worldMapId{};
             // The HUD context of the trace info carries the scene and the map of the objective. The
             // scene is the only scene reading that works inside a task scene, where the map service
@@ -1235,10 +1254,6 @@ class TrackedReader final {
             // The node of a map is only about the world maps: inside a task scene or a dungeon the
             // map manager still answers for map 100 and would place the task on the open world. The
             // task's own trace info is the source that follows the player into those scenes.
-            const bool worldLayer = here == 100 || here == 101 || here == 200;
-            // A node read from the scene the player stands in is about this scene, so it is used
-            // wherever the player is.
-            const bool nodeInScene = haveNode && here > 0 && nodeScene == here;
             // The map table holds the place of every object of a map, loaded or not, so it answers
             // for objectives that stand in a scene this one cannot place locally.
             const auto byTable = [&]() {
@@ -1298,20 +1313,19 @@ class TrackedReader final {
                 return true;
             };
             const bool triggerInScene = haveTrigger && (triggerScene == 0 || here <= 0 || triggerScene == here);
-            // The objective's own scene decides how it is read, and the place that is finally used
-            // decides whether the game has to move the player: a node of this scene beats everything,
-            // because the map of another scene would only answer with its entrance.
-            const bool nodeInThisScene = haveNode && nodeScene != 0 && here > 0 && nodeScene == here;
+            // The node of the player's own scene is the exact place of a task standing there; the node
+            // of the task's scene is the only source for a task of another scene. Everything else is
+            // asked from the map, which knows exact places within the scene it belongs to.
+            const auto& inSceneNode = nodeFor(here);
+            const auto& taskNode = hudScene != 0 ? nodeFor(hudScene) : inSceneNode;
             std::int32_t chosenScene{};
-            const auto byNode = [&]() {
-                if (!haveNode) return false;
-                found = nodePosition;
+            const auto useNode = [&](const NodePlace& place) {
+                found = place.position;
                 resolved = true;
-                chosenScene = nodeScene;
+                chosenScene = place.scene;
                 worldMapId = 0;
                 LogInfo(context_, "traced target: the node of the task gave the place, scene " +
-                                   std::to_string(nodeScene));
-                return true;
+                                   std::to_string(place.scene));
             };
             if (triggerInScene) {
                 found = triggerPosValue;
@@ -1320,21 +1334,28 @@ class TrackedReader final {
                 worldMapId = 0;
                 LogInfo(context_, "traced target: the trigger of the task gave the place, scene " +
                                    std::to_string(triggerScene));
-            } else if (nodeInThisScene) {
-                byNode();
+            } else if (inSceneNode.found && inSceneNode.scene == here) {
+                useNode(inSceneNode);
             } else if ((hudScene == 0 || hudScene == here) && (byMap() || byTable())) {
                 resolved = true;
                 chosenScene = hudScene != 0 ? hudScene : here;
-            } else if (byNode()) {
-                // The node of the task is the only source that names a place inside another scene.
-                LogInfo(context_, "traced target: another scene holds the task");
-            }            if (!resolved) {
+            } else if (taskNode.found) {
+                useNode(taskNode);
+                LogInfo(context_, "traced target: the task stands in another scene");
+            } else if (inSceneNode.found) {
+                useNode(inSceneNode);
+            } else if (const auto& world = anyWorldNode(); world.found) {
+                useNode(world);
+            }
+            if (!resolved) {
                 tried += " " + std::to_string(task) + ":no-pos(" + std::to_string(worldMapId) + ")";
                 continue;
             }
             auto label = task_name(task);
-            if (label.empty() && !nodeName.empty())
-                label = nodeName;
+            if (label.empty()) {
+                const auto& place = taskNode.found ? taskNode : inSceneNode;
+                if (!place.name.empty()) label = place.name;
+            }
             const auto name = std::make_shared<const std::string>(label);
             if (side)
                 context_.sideTargetName.store(name);
