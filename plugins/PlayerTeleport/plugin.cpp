@@ -140,6 +140,10 @@ struct Context {
     std::atomic_bool settleArmed{};
     double settleTimer{};
     std::atomic_bool verifyArmed{};
+    // Where the player stood when the teleport was queued. The check asks whether the player moved
+    // at all, not whether the landing point equals the target: a dungeon floor or a wall can leave a
+    // few metres between the two, and repeating the write would only move the player again.
+    std::array<double, 3> verifyFrom{};
     double verifyTimer{};
     std::array<double, 3> expected{};
     std::int32_t retries{};
@@ -1765,11 +1769,22 @@ void CABBIRD_CALL Update(void* raw, double delta) noexcept {
                     const auto dy = placed.position[1] - c.expected[1];
                     const auto dz = placed.position[2] - c.expected[2];
                     const auto distance = std::sqrt(dx * dx + dy * dy + dz * dz);
-                    if (distance > 5.0 && c.retries < 2) {
+                    const auto mx = placed.position[0] - c.verifyFrom[0];
+                    const auto my = placed.position[1] - c.verifyFrom[1];
+                    const auto mz = placed.position[2] - c.verifyFrom[2];
+                    const auto moved = std::sqrt(mx * mx + my * my + mz * mz);
+                    // A write that did not take leaves the player where it stood; a write that landed
+                    // somewhere a few metres off is still the teleport the player asked for.
+                    if (moved < 2.0 && c.retries < 2) {
                         ++c.retries;
-                        LogInfo(c, "arrival: the teleport did not take (" + Number(distance) + " m), retrying");
-                        c.pendingTracedTarget.store(true);
-                        c.readTracedTarget.store(true);
+                        LogInfo(c, "arrival: the teleport did not take (the player did not move), retrying");
+                        // Put the player on the place that was asked for. Reading the target again
+                        // would follow the task to its next step and keep moving the player on.
+                        if (!c.busy.load(std::memory_order_relaxed)) BeginMotionHold(c, placed);
+                        QueueToPosition(c, placed, c.expected);
+                        if (!c.busy.load(std::memory_order_relaxed)) ReleaseMotionHold(c);
+                        c.verifyTimer = 2.5;
+                        c.verifyArmed.store(true);
                     } else {
                         LogInfo(c, "arrival: the teleport is done (" + Number(distance) + " m)");
                         c.retries = 0;
@@ -1846,6 +1861,7 @@ void CABBIRD_CALL Update(void* raw, double delta) noexcept {
                     if (!c.busy.load(std::memory_order_relaxed))
                         ReleaseMotionHold(c);
                     c.expected = position;
+                    c.verifyFrom = {player.position[0], player.position[1], player.position[2]};
                     c.verifyTimer = 2.5;
                     c.verifyArmed.store(true);
                 } else {
