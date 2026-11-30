@@ -41,9 +41,10 @@ bool Accept(const Settings& s, std::string_view action) {
     // The default class carries the world chests as well as the plain interactions, so both the
     // chest switch and the "all default interactions" switch reach it.
     if (action == kDefaultAction) return s.categories[0] != 0 || s.categories[3] != 0;
-    // Enemy, dungeon, world boss and random chests each have their own class; the chest switch
-    // covers them all.
-    if (EndsWith(action, "ChestAction")) return s.categories[0] != 0;
+    // Enemy, dungeon, world boss and random chests each have their own class. `ChestEnemyAction` is
+    // the odd one: it ends with `ChestEnemyAction`, not with `ChestAction`.
+    if (EndsWith(action, "ChestAction") || EndsWith(action, "ChestEnemyAction"))
+        return s.categories[0] != 0;
     return false;
 }
 // Chests are told apart from the other default interactions by the map's own object type, the same
