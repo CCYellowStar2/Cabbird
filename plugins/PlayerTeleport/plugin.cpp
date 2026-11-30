@@ -105,6 +105,16 @@ struct Context {
     std::atomic_bool tracedTargetValid{};
     std::atomic<std::int32_t> tracedTargetTask{};
     std::atomic<double> tracedTargetX{}, tracedTargetY{}, tracedTargetZ{};
+    // The node of a task flickers: for a frame it can miss `hasTaskTracePos`, and a read would then
+    // fall back to the node of another scene and name a place far away. The last place that belonged
+    // to the player's own scene is kept briefly so such a frame does not move the target.
+    struct LastPlace {
+        std::int32_t task{};
+        std::int32_t scene{};
+        double x{}, y{}, z{};
+        std::chrono::steady_clock::time_point at{};
+    };
+    LastPlace lastMainPlace{}, lastSidePlace{};
     std::atomic_bool teleportTracedTarget{}, hotkeyTracedTarget{}, pendingTracedTarget{};
     // The traced task stands in another map, so the game has to take the
     // player there instead of the player being moved inside the map.
@@ -1148,7 +1158,15 @@ class TrackedReader final {
             const auto found = nodes.find(scene);
             if (found != nodes.end()) return found->second;
             NodePlace place{};
-            if (scene > 0) place.found = ReadTracedNode(place.position, place.scene, place.name, scene);
+            if (scene > 0) {
+                place.found = ReadTracedNode(place.position, place.scene, place.name, scene);
+                // The node of a task can miss its trace flag for the frame a read lands on. Asking
+                // once more costs one dictionary walk and keeps the click on a real place.
+                if (!place.found) {
+                    NodePlace again{};
+                    if (ReadTracedNode(again.position, again.scene, again.name, scene)) place = again;
+                }
+            }
             return nodes.emplace(scene, place).first->second;
         };
         const auto anyWorldNode = [&]() -> const NodePlace& {
@@ -1327,6 +1345,17 @@ class TrackedReader final {
                 LogInfo(context_, "traced target: the node of the task gave the place, scene " +
                                    std::to_string(place.scene));
             };
+            // A task that stands in the player's own scene is read from the map first: the map entry
+            // is static and cannot flicker, while the node of a task can miss its flag for a frame.
+            // The node is the source for a task of another scene, where the map only knows the
+            // entrance of that scene.
+            const bool inSceneTask = hudScene == 0 || hudScene == here;
+            const auto takeMap = [&]() {
+                if (!(byMap() || byTable())) return false;
+                resolved = true;
+                chosenScene = hudScene != 0 ? hudScene : here;
+                return true;
+            };
             if (triggerInScene) {
                 found = triggerPosValue;
                 resolved = true;
@@ -1334,22 +1363,40 @@ class TrackedReader final {
                 worldMapId = 0;
                 LogInfo(context_, "traced target: the trigger of the task gave the place, scene " +
                                    std::to_string(triggerScene));
-            } else if (inSceneNode.found && inSceneNode.scene == here) {
-                useNode(inSceneNode);
-            } else if ((hudScene == 0 || hudScene == here) && (byMap() || byTable())) {
-                resolved = true;
-                chosenScene = hudScene != 0 ? hudScene : here;
+            } else if (inSceneTask) {
+                if (!takeMap()) {
+                    if (inSceneNode.found && inSceneNode.scene == here) useNode(inSceneNode);
+                    else if (taskNode.found) useNode(taskNode);
+                    else if (const auto& world = anyWorldNode(); world.found) useNode(world);
+                }
             } else if (taskNode.found) {
                 useNode(taskNode);
                 LogInfo(context_, "traced target: the task stands in another scene");
-            } else if (inSceneNode.found) {
+            } else if (inSceneNode.found && inSceneNode.scene == here) {
                 useNode(inSceneNode);
-            } else if (const auto& world = anyWorldNode(); world.found) {
-                useNode(world);
-            }
-            if (!resolved) {
+            } else if (!takeMap()) {
+                if (const auto& world = anyWorldNode(); world.found) useNode(world);
+            }            if (!resolved) {
                 tried += " " + std::to_string(task) + ":no-pos(" + std::to_string(worldMapId) + ")";
                 continue;
+            }
+            // A node can miss its trace flag for a single frame, and the fallback would then name a
+            // place of another scene. The last place of this scene is kept for a moment instead.
+            {
+                auto& last = side ? context_.lastSidePlace : context_.lastMainPlace;
+                const auto now = std::chrono::steady_clock::now();
+                const bool inPlayerScene = here > 0 && chosenScene == here;
+                if (inPlayerScene) {
+                    last = {task, chosenScene, found.x, found.y, found.z, now};
+                } else if (last.task == task && last.scene == here &&
+                           now - last.at < std::chrono::seconds(3)) {
+                    found = {static_cast<float>(last.x), static_cast<float>(last.y),
+                             static_cast<float>(last.z)};
+                    chosenScene = last.scene;
+                    worldMapId = 0;
+                    LogInfo(context_, "traced target: kept the last place of this scene, the node was "
+                                       "not readable this time");
+                }
             }
             auto label = task_name(task);
             if (label.empty()) {
@@ -1740,6 +1787,11 @@ void CABBIRD_CALL Update(void* raw, double delta) noexcept {
                     else
                         LogFailure(c, c.text.Text("log.no_traced_target", "No traced target position is available"));
                 }
+            } else if (c.pendingTracedTarget.load()) {
+                // The world is still being placed after the jump, so the read cannot happen yet. Keep
+                // waiting instead of dropping the second half of the trip.
+                c.awaitingRead.store(true);
+                c.readDeadline = 20.0;
             } else {
                 LogFailure(c, c.text.Text("error.tracked_unavailable", "Tracked target reading is unavailable"));
             }
