@@ -253,15 +253,6 @@ public:
             const auto actionName = m.Name(r, action.get());
             if (!accept(actionName)) continue;
             const auto name = m.Name(r, action.get());
-            // The same object is not asked again right away: a chest or a reward page answers by
-            // opening something, and asking again on every tick makes its window flicker.
-            const auto objectSid = m.Value<std::int32_t>(r, object, "GetSID", "System.Int32");
-            // The same object is not asked again for a moment: a chest answers by opening something,
-            // and asking again on every tick makes its window flicker. The gathering nodes keep their
-            // own, much shorter rhythm.
-            const auto dispatchCooldown = name.ends_with(".HitCollectionAction") ? 300 : 3000;
-            if (objectSid == lastDispatchSid_ && GetTickCount64() - lastDispatchTick_ < dispatchCooldown)
-                continue;
             if (name == "Azur.Gameplay.World.WorldInteract.DefaultWorldInteractAction") {
                 if (!m.Value<bool>(r, object, "get_HasInteractionAction", "System.Boolean")) continue;
                 if (defaultMode == 1) {
@@ -329,8 +320,6 @@ public:
                 lastHitTick_ = now;
                 // The rotation stays where it is: the same node is wanted again as soon as its
                 // cooldown allows, while the cooldown itself lets the other objects be seen.
-                lastDispatchSid_ = sid;
-                lastDispatchTick_ = GetTickCount64();
                 if (dispatchedSid) *dispatchedSid = sid;
                 return true;
             }
@@ -347,16 +336,12 @@ public:
                 // lifecycle-version checks and the graph's interaction callback.
                 m.Invoke(r, click_, object, args);
                 nextObject_ = (index + 1) % objects.size();
-                lastDispatchSid_ = sid;
-                lastDispatchTick_ = GetTickCount64();
                 if (dispatchedSid) *dispatchedSid = sid;
                 return true;
             }
             void* args[]{&sid};
             if (m.Value<bool>(r, manager.get(), "TryTriggerButtonClick", "System.Boolean", {"System.Int32"}, args)) {
                 nextObject_ = (index + 1) % objects.size();
-                lastDispatchSid_ = sid;
-                lastDispatchTick_ = GetTickCount64();
                 if (dispatchedSid) *dispatchedSid = sid;
                 return true;
             }
@@ -420,9 +405,6 @@ private:
     std::int32_t clickReason_{};
     std::size_t nextObject_{};
     // One hit per node per moment: the same node would otherwise be asked on every tick.
-    // The object that was dispatched last, so it is not asked again while the game answers it.
-    std::int32_t lastDispatchSid_{};
-    std::uint64_t lastDispatchTick_{};
     std::int32_t lastHitSid_{};
     std::uint64_t lastHitTick_{};
 };
