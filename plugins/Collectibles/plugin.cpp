@@ -592,7 +592,7 @@ CabbirdStatusV1 Execute(Work& work, const CabbirdIl2CppApiV1& api) {
             target.route = RouteState::Interacting; Changed(c, c.game.visited);
             c.deadline = now + std::chrono::seconds(10);
             c.hitsIssued = c.collector.LastHitCollection() ? 1 : 0;
-            c.nextHit = now + std::chrono::milliseconds(500);
+            c.nextHit = now + std::chrono::milliseconds(300);
         } else if (action == InteractionState::Unavailable) {
             // A failed registry query is not fatal: keep trying until this target's deadline.
             if (now >= c.deadline) SkipTarget(c, RouteState::Failed, c.collector.LastInteractionDetails());
@@ -640,7 +640,7 @@ CabbirdStatusV1 Execute(Work& work, const CabbirdIl2CppApiV1& api) {
             // Chopping and mining nodes lose one damage step per hit, so keep hitting while the
             // server has not reported the collection yet.
             ++c.hitsIssued;
-            c.nextHit = now + std::chrono::milliseconds(500);
+            c.nextHit = now + std::chrono::milliseconds(300);
             static_cast<void>(c.collector.Interact(runtime, target));
         }
         else if (state == CompletionState::Unavailable) SkipTarget(c, RouteState::Failed, "server completion state unavailable while waiting for the reward response");
