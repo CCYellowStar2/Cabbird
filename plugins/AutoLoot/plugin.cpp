@@ -63,8 +63,13 @@ bool Accept(const Settings& s, std::string_view action) {
     // The default class carries the world chests as well as the plain interactions, so both the
     // chest switch and the "all default interactions" switch reach it.
     if (action == kDefaultAction) return s.categories[0] != 0 || s.categories[3] != 0;
-    // Enemy, dungeon, world boss and random chests each have their own class. `ChestEnemyAction` is
-    // the odd one: it ends with `ChestEnemyAction`, not with `ChestAction`.
+    // A chest that answers by opening a reward page asks the player to choose, so it is left to the
+    // player: clicking it only makes its window appear again and again.
+    for (const char* ui : {"RandomChestAction", "DungeonChestAction", "WorldBossChestAction",
+                           "SuYaDungeonChestAction"}) {
+        if (EndsWith(action, ui)) return false;
+    }
+    // Enemy chests have a class of their own, and the plain ones end with `ChestAction`.
     if (EndsWith(action, "ChestAction") || EndsWith(action, "ChestEnemyAction"))
         return s.categories[0] != 0;
     return false;
