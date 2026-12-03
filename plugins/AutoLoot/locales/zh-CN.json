@@ -6,6 +6,7 @@
     "plugin.description": "通过原生交互拾取附近物品",
     "settings.enabled": "启用自动拾取",
     "settings.distance": "拾取距离（米）",
+  "settings.gather_distance": "砍伐/采矿距离（米）",
     "settings.chests": "宝箱（世界金箱/木箱/战斗箱等）",
     "settings.collections": "采集物",
     "settings.astraxioms": "星轴",

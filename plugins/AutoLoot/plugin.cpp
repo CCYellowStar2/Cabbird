@@ -10,11 +10,14 @@ using namespace cabbird::plugins::automation;
 using sdk::StringView;
 using sdk::Succeeded;
 constexpr auto kId = "cabbird.auto-loot";
+constexpr float kMaximumGather = 40.f;
 constexpr float kMaximumDistance = 200.f;
 
 struct Settings {
     int enabled{};
     float distance{kMaximumDistance};
+    // Chopping and mining reach further than a pickup, so they have their own slider.
+    float gatherDistance{12.f};
     // Chests, collections, astraxioms and every default interaction. The last one is off: it is
     // the switch that also clicks what is not a chest.
     std::array<int, 4> categories{1, 1, 1, 0};
@@ -23,11 +26,13 @@ struct Settings {
 // Written by hand: an older build stored five switches, and the fourth one (chest hints) is gone.
 // Reading it by meaning keeps the switches a player already chose instead of resetting them.
 void to_json(Json& j, const Settings& s) {
-    j = {{"enabled", s.enabled}, {"distance", s.distance}, {"categories", s.categories}};
+    j = {{"enabled", s.enabled}, {"distance", s.distance}, {"gatherDistance", s.gatherDistance},
+         {"categories", s.categories}};
 }
 void from_json(const Json& j, Settings& s) {
     s.enabled = j.value("enabled", s.enabled);
     s.distance = j.value("distance", s.distance);
+    s.gatherDistance = j.value("gatherDistance", 12.f);
     const auto found = j.find("categories");
     if (found == j.end() || !found->is_array()) return;
     const auto& stored = *found;
@@ -43,7 +48,7 @@ void from_json(const Json& j, Settings& s) {
 }
 Json Schema() {
     return ObjectSchema({{"enabled", ToggleSchema()}, {"distance", NumberSchema(1, kMaximumDistance)},
-        {"categories", ArraySchema(4, ToggleSchema())}});
+        {"categories", ArraySchema(4, ToggleSchema())}, {"gatherDistance", NumberSchema(1, kMaximumGather)}});
 }
 bool Valid(const Settings& s) {
     return Toggle(s.enabled) && Range(s.distance, 1, kMaximumDistance) && std::all_of(s.categories.begin(), s.categories.end(), Toggle);
@@ -201,6 +206,30 @@ public:
         }
         return false;
     }
+    // The four readings, with their answer kept for a moment: the model name walk costs several
+    // Unity calls and the unit registry walk costs a dictionary, and neither changes every frame.
+    bool MatchesAny(Metadata& m, const Runtime& r, CabbirdIl2CppObjectV1* interaction,
+                    std::string* reason = nullptr) {
+        const auto sid = m.Value<std::int32_t>(r, interaction, "GetSID", "System.Int32");
+        const auto now = GetTickCount64();
+        if (const auto found = cache_.find(sid); found != cache_.end() && now - found->second.second < 5000) {
+            if (reason != nullptr) *reason = found->second.first ? "cached" : "";
+            return found->second.first;
+        }
+        const auto id = IdOf(m, r, interaction);
+        std::string why;
+        bool chest{};
+        if (Contains(id)) { chest = true; why = "map-id"; }
+        else if (MatchesUnit(m, r, id)) { chest = true; why = "unit"; }
+        else {
+            const auto point = m.Value<Vec3>(r, interaction, "GetWorldPosition", "UnityEngine.Vector3");
+            if (NearChest({point.x, point.y, point.z}, 2.5)) { chest = true; why = "place"; }
+            else if (NamedAsChest(m, r, interaction)) { chest = true; why = "name"; }
+        }
+        if (cache_.size() < 256) cache_[sid] = {chest, now};
+        if (reason != nullptr) *reason = why;
+        return chest;
+    }
     // True when the interaction or the objects under it are named after a chest model.
     bool NamedAsChest(Metadata& m, const Runtime& r, CabbirdIl2CppObjectV1* interaction) const {
         CabbirdIl2CppObjectV1* host = m.Invoke(r, host_, interaction, nullptr);
@@ -305,6 +334,7 @@ private:
     std::vector<std::int32_t> types_;
     std::unordered_set<std::int32_t> ids_;
     std::vector<std::array<double, 3>> places_;
+    std::unordered_map<std::int32_t, std::pair<bool, std::uint64_t>> cache_;
     std::uintptr_t placesLocal_{};
     bool ready_{};
 };
@@ -386,15 +416,8 @@ CabbirdStatusV1 CABBIRD_CALL Tick(void* raw, const CabbirdIl2CppApiV1* api) noex
             [&](std::string_view action) { return Accept(*options, action); }, true, &sid,
             options->categories[3] != 0 ? 2 : 1,
             [&](CabbirdIl2CppObjectV1* object, std::string_view) {
-                const auto id = c.chests.IdOf(c.methods, runtime, object);
-                if (c.chests.Contains(id) || c.chests.MatchesUnit(c.methods, runtime, id)) return true;
-                // An interaction can carry an id from another space than the object index, and then
-                // only its place or its model name tells what it is.
-                const auto point = c.methods.Value<Vec3>(runtime, object, "GetWorldPosition",
-                                                          "UnityEngine.Vector3");
-                if (c.chests.NearChest({point.x, point.y, point.z}, 2.5)) return true;
-                return c.chests.NamedAsChest(c.methods, runtime, object);
-            }, options->categories[1] != 0)) {
+                return c.chests.MatchesAny(c.methods, runtime, object);
+            }, options->categories[1] != 0, options->gatherDistance)) {
             const auto message = "Auto Loot: native interaction dispatched sid=" + std::to_string(sid);
             c.core->log(c.core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
                 StringView(message));
@@ -486,6 +509,10 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
         if (window) {
             ui->checkbox(ui->user, StringView(c.text.Text("settings.enabled", "Enable auto loot")), &c.settings.enabled);
             ui->slider_float(ui->user, StringView(c.text.Text("settings.distance", "Distance (m)")), &c.settings.distance, 1.f, kMaximumDistance);
+    c.settings.gatherDistance = std::clamp(c.settings.gatherDistance, 1.f, kMaximumGather);
+    ui->slider_float(ui->user,
+                     StringView(c.text.Text("settings.gather_distance", "Gathering distance (m)")),
+                     &c.settings.gatherDistance, 1.f, kMaximumGather);
             c.settings.distance = std::clamp(c.settings.distance, 1.f, kMaximumDistance);
             ui->checkbox(ui->user, StringView(c.text.Text("settings.chests", "Enemy chests")), &c.settings.categories[0]);
             ui->checkbox(ui->user, StringView(c.text.Text("settings.collections", "Collections")), &c.settings.categories[1]);
