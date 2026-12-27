@@ -15,6 +15,243 @@ local ABYSS_TARGET_LEVEL_ID = 10001  -- 塑流圜影Ⅰ
 local ABYSS_TARGET_DUNGEON_ID = 34760
 local ABYSS_TRIGGER_CFG_ID = 4012
 
+-- Generated from ddlwu/AzurPromiliaData CN tables (egg_poolitem, egg_pooltype, pet_rank) on 2026-12-24.
+local EGG_POOL = {
+    [1001] = {[500046]=1, [500047]=1, [500048]=5, [500051]=5, [500054]=1, [500056]=1, [500058]=1, [500070]=1, [500313]=10, [500323]=1},
+    [1002] = {[500046]=1, [500047]=1, [500048]=5, [500051]=5, [500054]=1, [500056]=1, [500058]=1, [500070]=1, [500313]=10, [500323]=1},
+    [1003] = {[500046]=1, [500047]=1, [500048]=5, [500051]=5, [500054]=1, [500056]=1, [500058]=1, [500070]=1, [500313]=10, [500323]=1},
+    [1004] = {[500046]=1, [500047]=1, [500048]=5, [500051]=5, [500054]=1, [500056]=1, [500058]=1, [500070]=1, [500313]=10, [500323]=1},
+    [1005] = {[500046]=1, [500047]=1, [500048]=5, [500051]=5, [500054]=1, [500056]=1, [500058]=1, [500070]=1, [500313]=10, [500323]=1},
+    [20004001] = {[500023]=10000},
+    [20004002] = {[500156]=10000},
+    [20004003] = {[500095]=10000},
+    [20004004] = {[500114]=10000},
+    [20004005] = {[500126]=10000},
+    [20004006] = {[500147]=10000},
+    [20004007] = {[500213]=10000},
+    [20004008] = {[500123]=10000},
+    [20004009] = {[500093]=10000},
+    [20004010] = {[500005]=10000},
+    [20004011] = {[500173]=10000},
+    [20004012] = {[500164]=10000},
+    [20004013] = {[500046]=10000},
+    [20004014] = {[500002]=10000},
+    [20004015] = {[500133]=10000},
+    [20004016] = {[500120]=10000},
+    [20004017] = {[500035]=10000},
+    [20004018] = {[500132]=10000},
+    [20004019] = {[500206]=10000},
+    [20101001] = {[500002]=356, [500005]=356, [500023]=445, [500035]=395, [500046]=395, [500092]=475, [500093]=445, [500095]=445, [500114]=356, [500120]=395, [500123]=395, [500126]=356, [500132]=356, [500133]=445, [500147]=356, [500156]=475, [500164]=395, [500173]=356, [500206]=475, [500213]=356, [500365]=712, [500602]=712, [500819]=548, [500896]=356},
+    [20101002] = {[500002]=356, [500005]=356, [500023]=445, [500035]=395, [500046]=395, [500092]=475, [500093]=445, [500095]=445, [500114]=356, [500120]=395, [500123]=395, [500126]=356, [500132]=356, [500133]=445, [500147]=356, [500156]=475, [500164]=395, [500173]=356, [500206]=475, [500213]=356, [500365]=712, [500602]=712, [500819]=548, [500896]=356},
+    [20201001] = {[500023]=384, [500092]=410, [500120]=341, [500206]=410, [500213]=307, [500365]=614, [500371]=614, [500602]=614, [500817]=473},
+    [20201002] = {[500023]=384, [500092]=410, [500120]=341, [500206]=410, [500213]=307, [500365]=614, [500371]=614, [500602]=614, [500817]=473},
+    [30004001] = {[500043]=10000},
+    [30004002] = {[500051]=10000},
+    [30004003] = {[500138]=10000},
+    [30004004] = {[500020]=10000},
+    [30004005] = {[500064]=10000},
+    [30004006] = {[500037]=10000},
+    [30004007] = {[500083]=10000},
+    [30004008] = {[500058]=10000},
+    [30004009] = {[500097]=10000},
+    [30004010] = {[500066]=10000},
+    [30004011] = {[500186]=10000},
+    [30004012] = {[500040]=10000},
+    [30004013] = {[500129]=10000},
+    [30004014] = {[500057]=10000},
+    [30004015] = {[500179]=10000},
+    [30004016] = {[500354]=10000},
+    [30004017] = {[500261]=10000},
+    [30004018] = {[500244]=10000},
+    [30004019] = {[500258]=10000},
+    [30101001] = {[500020]=408, [500023]=383, [500037]=408, [500040]=408, [500043]=408, [500051]=408, [500057]=408, [500058]=408, [500064]=408, [500066]=408, [500083]=408, [500092]=408, [500093]=383, [500095]=383, [500133]=383, [500135]=471, [500138]=408, [500156]=408, [500167]=408, [500186]=408, [500206]=408, [500207]=612, [500211]=408, [500244]=408, [500258]=408, [500261]=408, [500319]=408, [500354]=408, [500365]=612, [500368]=383, [500573]=612, [500602]=612, [500819]=471, [500896]=408, [500932]=408},
+    [30101002] = {[500020]=408, [500023]=383, [500037]=408, [500040]=408, [500043]=408, [500051]=408, [500057]=408, [500058]=408, [500064]=408, [500066]=408, [500083]=408, [500092]=408, [500093]=383, [500095]=383, [500133]=383, [500135]=471, [500138]=408, [500156]=408, [500167]=408, [500186]=408, [500206]=408, [500207]=612, [500211]=408, [500244]=408, [500258]=408, [500261]=408, [500319]=408, [500354]=408, [500365]=612, [500368]=383, [500573]=612, [500602]=612, [500819]=471, [500896]=408, [500932]=408},
+    [30101003] = {[500020]=408, [500023]=383, [500037]=408, [500040]=408, [500043]=408, [500051]=408, [500057]=408, [500058]=408, [500064]=408, [500066]=408, [500083]=408, [500092]=408, [500093]=383, [500095]=383, [500133]=383, [500135]=471, [500138]=408, [500156]=408, [500167]=408, [500186]=408, [500206]=408, [500207]=612, [500211]=408, [500244]=408, [500258]=408, [500261]=408, [500319]=408, [500354]=408, [500365]=612, [500368]=383, [500573]=612, [500602]=612, [500819]=471, [500896]=408, [500932]=408},
+    [30101004] = {[500020]=408, [500023]=383, [500037]=408, [500040]=408, [500043]=408, [500051]=408, [500057]=408, [500058]=408, [500064]=408, [500066]=408, [500083]=408, [500092]=408, [500093]=383, [500095]=383, [500133]=383, [500135]=471, [500138]=408, [500156]=408, [500167]=408, [500186]=408, [500206]=408, [500207]=612, [500211]=408, [500244]=408, [500258]=408, [500261]=408, [500319]=408, [500354]=408, [500365]=612, [500368]=383, [500573]=612, [500602]=612, [500819]=471, [500896]=408, [500932]=408},
+    [30102001] = {[500005]=968, [500037]=1290, [500058]=1290, [500083]=1290, [500138]=1290, [500156]=1290, [500211]=1290, [500244]=1290, [500319]=968},
+    [30102002] = {[500002]=2000, [500066]=2667, [500186]=2667, [500261]=2667},
+    [30102003] = {[500020]=5714, [500114]=4286},
+    [30102004] = {[500043]=1273, [500064]=1273, [500092]=1273, [500120]=1061, [500123]=1061, [500126]=955, [500368]=1194, [500573]=1910},
+    [30102005] = {[500023]=1601, [500035]=1423, [500046]=1423, [500147]=1281, [500207]=2562, [500258]=1708, [500896]=1281},
+    [30102006] = {[500040]=1275, [500051]=1275, [500057]=1275, [500083]=1275, [500132]=956, [500133]=1196, [500135]=1471, [500138]=1275},
+    [30102007] = {[500057]=2139, [500164]=1783, [500167]=2000, [500173]=1604, [500368]=2005, [500819]=2468},
+    [30102008] = {[500043]=2254, [500093]=2113, [500206]=2254, [500365]=3380, [500932]=2254},
+    [30102009] = {[500095]=1648, [500213]=1319, [500319]=2637, [500354]=1758, [500573]=2637, [500602]=2637},
+    [30201001] = {[500097]=329, [500117]=438, [500129]=329, [500167]=408, [500179]=351, [500214]=526, [500247]=526, [500254]=438, [500293]=526, [500319]=408, [500357]=329, [500371]=526, [500399]=329, [500419]=438, [500467]=351, [500469]=329, [500516]=526, [500557]=438, [500576]=526, [500599]=438, [500602]=526, [500605]=526, [500713]=526, [500812]=404, [500815]=329, [500817]=404},
+    [30201002] = {[500097]=329, [500117]=438, [500129]=329, [500167]=408, [500179]=351, [500214]=526, [500247]=526, [500254]=438, [500293]=526, [500319]=408, [500357]=329, [500371]=526, [500399]=329, [500419]=438, [500467]=351, [500469]=329, [500516]=526, [500557]=438, [500576]=526, [500599]=438, [500602]=526, [500605]=526, [500713]=526, [500812]=404, [500815]=329, [500817]=404},
+    [30201003] = {[500097]=329, [500117]=438, [500129]=329, [500167]=408, [500179]=351, [500214]=526, [500247]=526, [500254]=438, [500293]=526, [500319]=408, [500357]=329, [500371]=526, [500399]=329, [500419]=438, [500467]=351, [500469]=329, [500516]=526, [500557]=438, [500576]=526, [500599]=438, [500602]=526, [500605]=526, [500713]=526, [500812]=404, [500815]=329, [500817]=404},
+    [30201004] = {[500097]=329, [500117]=438, [500129]=329, [500167]=408, [500179]=351, [500214]=526, [500247]=526, [500254]=438, [500293]=526, [500319]=408, [500357]=329, [500371]=526, [500399]=329, [500419]=438, [500467]=351, [500469]=329, [500516]=526, [500557]=438, [500576]=526, [500599]=438, [500602]=526, [500605]=526, [500713]=526, [500812]=404, [500815]=329, [500817]=404},
+    [30202001] = {[500214]=2826, [500293]=2826, [500319]=2174, [500812]=2174, [500817]=2174},
+    [30202002] = {[500097]=2778, [500293]=4444, [500399]=2778},
+    [30202003] = {[500254]=4545, [500713]=5455},
+    [30202004] = {[500092]=1733, [500120]=1444, [500357]=1625, [500371]=2599, [500605]=2599},
+    [30202005] = {[500023]=2027, [500357]=2027, [500419]=2703, [500516]=3243},
+    [30202006] = {[500419]=1312, [500467]=1049, [500469]=984, [500576]=1574, [500599]=1312, [500713]=1574, [500812]=1211, [500815]=984},
+    [30202007] = {[500129]=2381, [500167]=2380, [500247]=3810, [500576]=3810},
+    [30202008] = {[500117]=3333, [500206]=2667, [500365]=4000},
+    [30202009] = {[500179]=1839, [500213]=1379, [500319]=1724, [500557]=2299, [500602]=2759, [500815]=1724},
+    [40003001] = {[500037]=985, [500058]=985, [500083]=985, [500138]=985, [500211]=985, [500214]=1477, [500244]=985, [500293]=1477, [500319]=1136, [500609]=10000, [500812]=1136},
+    [40003002] = {[500037]=985, [500058]=985, [500083]=985, [500138]=985, [500211]=985, [500214]=1477, [500244]=985, [500293]=1477, [500319]=1136, [500764]=10000, [500812]=1136},
+    [40003003] = {[500066]=1569, [500097]=1471, [500110]=10000, [500186]=1569, [500261]=1569, [500293]=2353, [500399]=1471},
+    [40003004] = {[500020]=2667, [500079]=10000, [500254]=3333, [500713]=4000},
+    [40003005] = {[500043]=1270, [500054]=10000, [500064]=1270, [500304]=1270, [500357]=1190, [500368]=1190, [500573]=1905, [500605]=1905},
+    [40003006] = {[500057]=1404, [500069]=10000, [500129]=1316, [500167]=1754, [500247]=2105, [500368]=1316, [500576]=2105},
+    [40003007] = {[500037]=985, [500058]=985, [500083]=985, [500138]=985, [500211]=985, [500214]=1477, [500244]=985, [500293]=1477, [500319]=1136, [500609]=10000, [500812]=1136},
+    [40003008] = {[500037]=985, [500058]=985, [500083]=985, [500138]=985, [500211]=985, [500214]=1477, [500244]=985, [500293]=1477, [500319]=1136, [500764]=10000, [500812]=1136},
+    [40003009] = {[500066]=1569, [500097]=1471, [500110]=10000, [500186]=1569, [500261]=1569, [500293]=2353, [500399]=1471},
+    [40003010] = {[500020]=2667, [500079]=10000, [500254]=3333, [500713]=4000},
+    [40003011] = {[500043]=1270, [500054]=10000, [500064]=1270, [500304]=1270, [500357]=1190, [500368]=1190, [500573]=1905, [500605]=1905},
+    [40003012] = {[500057]=1404, [500069]=10000, [500129]=1316, [500167]=1754, [500247]=2105, [500368]=1316, [500576]=2105},
+    [40004001] = {[500304]=10000},
+    [50000201] = {[500054]=1, [500069]=1, [500079]=1, [500110]=1, [500220]=1, [500313]=1, [500364]=1, [500537]=1, [500609]=1, [500764]=1, [500871]=1},
+    [50001001] = {[500871]=10000},
+    [50001002] = {[500537]=10000},
+    [50001003] = {[500364]=10000},
+    [50001004] = {[500220]=10000},
+    [50001005] = {[500313]=10000},
+    [50001006] = {[500609]=10000},
+    [50001007] = {[500764]=10000},
+    [50001008] = {[500110]=10000},
+    [50001009] = {[500079]=10000},
+    [50001010] = {[500054]=10000},
+    [50001011] = {[500069]=10000},
+    [50001201] = {[500054]=1, [500069]=1, [500079]=1, [500110]=1, [500609]=1, [500764]=1},
+    [50003001] = {[500043]=1000, [500167]=1000, [500244]=1000, [500254]=1000, [500258]=1000, [500261]=1000, [500304]=1000, [500319]=1000, [500399]=1000, [500573]=1000, [500871]=10000},
+}
+local PET_RANK = {
+    [500002] = { 500003, 20 },
+    [500003] = { 500004, 40 },
+    [500005] = { 500006, 20 },
+    [500006] = { 500007, 40 },
+    [500020] = { 500021, 30 },
+    [500021] = { 500022, 60 },
+    [500023] = { 500024, 40 },
+    [500025] = { 500231, 60, "3#499001#1" },
+    [500037] = { 500038, 30 },
+    [500038] = { 500039, 60 },
+    [500040] = { 500041, 40 },
+    [500041] = { 500042, 60, "3#499003#1" },
+    [500043] = { 500044, 30 },
+    [500044] = { 500045, 45 },
+    [500045] = { 500185, 60, "3#499002#1" },
+    [500046] = { 500047, 30 },
+    [500047] = { 500048, 60 },
+    [500051] = { 500052, 40 },
+    [500052] = { 500053, 60, "3#499007#1" },
+    [500054] = { 500055, 40 },
+    [500055] = { 500056, 60 },
+    [500057] = { 500025, 40 },
+    [500064] = { 500353, 30 },
+    [500066] = { 500067, 30 },
+    [500067] = { 500068, 60 },
+    [500069] = { 500070, 60 },
+    [500079] = { 500080, 40 },
+    [500080] = { 500081, 60 },
+    [500083] = { 500084, 30 },
+    [500084] = { 500085, 60, "3#499005#1" },
+    [500092] = { 500001, 20 },
+    [500095] = { 500096, 40, "3#499004#1" },
+    [500097] = { 500098, 60 },
+    [500110] = { 500111, 50 },
+    [500111] = { 500026, 70 },
+    [500114] = { 500115, 20 },
+    [500115] = { 500116, 40 },
+    [500117] = { 500118, 60 },
+    [500123] = { 500124, 30 },
+    [500124] = { 500125, 60 },
+    [500126] = { 500127, 20 },
+    [500127] = { 500128, 40 },
+    [500129] = { 500130, 40 },
+    [500130] = { 500131, 60 },
+    [500133] = { 500134, 20 },
+    [500135] = { 500137, 60 },
+    [500138] = { 500139, 25 },
+    [500139] = { 500140, 40, "3#499006#1" },
+    [500147] = { 500148, 20 },
+    [500148] = { 500149, 40 },
+    [500156] = { 500157, 20 },
+    [500157] = { 500158, 40 },
+    [500164] = { 500165, 20 },
+    [500165] = { 500166, 40 },
+    [500167] = { 500168, 40 },
+    [500173] = { 500174, 20 },
+    [500174] = { 500175, 40 },
+    [500179] = { 500180, 40 },
+    [500180] = { 500181, 60 },
+    [500186] = { 500187, 60 },
+    [500207] = { 500208, 40 },
+    [500208] = { 500209, 60 },
+    [500211] = { 500212, 60 },
+    [500214] = { 500215, 40 },
+    [500215] = { 500216, 60 },
+    [500244] = { 500245, 40 },
+    [500245] = { 500246, 60 },
+    [500247] = { 500248, 40 },
+    [500248] = { 500249, 60 },
+    [500254] = { 500255, 40 },
+    [500255] = { 500256, 60 },
+    [500258] = { 500259, 40 },
+    [500259] = { 500260, 60 },
+    [500261] = { 500262, 40 },
+    [500262] = { 500263, 60 },
+    [500293] = { 500294, 40 },
+    [500294] = { 500295, 60 },
+    [500297] = { 500298, 30 },
+    [500304] = { 500305, 40 },
+    [500305] = { 500306, 60 },
+    [500319] = { 500320, 40 },
+    [500320] = { 500321, 60 },
+    [500353] = { 500065, 60 },
+    [500354] = { 500355, 30 },
+    [500357] = { 500358, 60 },
+    [500365] = { 500366, 30 },
+    [500366] = { 500367, 60 },
+    [500368] = { 500369, 40 },
+    [500369] = { 500370, 60 },
+    [500419] = { 500420, 40 },
+    [500420] = { 500421, 60 },
+    [500467] = { 500468, 60 },
+    [500469] = { 500470, 60 },
+    [500516] = { 500517, 40 },
+    [500517] = { 500518, 60 },
+    [500557] = { 500558, 60 },
+    [500573] = { 500574, 30 },
+    [500574] = { 500575, 45 },
+    [500575] = { 500360, 60, "3#499010#1" },
+    [500576] = { 500082, 70, "3#499009#1" },
+    [500599] = { 500600, 40 },
+    [500600] = { 500601, 60, "3#499011#1" },
+    [500605] = { 500606, 60 },
+    [500609] = { 500610, 40 },
+    [500610] = { 500611, 60 },
+    [500713] = { 500714, 40 },
+    [500714] = { 500715, 60 },
+    [500764] = { 500765, 40 },
+    [500765] = { 500766, 60 },
+    [500812] = { 500813, 40 },
+    [500813] = { 500814, 60, "3#499001#1" },
+    [500815] = { 500816, 60 },
+    [500817] = { 500818, 60 },
+    [500819] = { 500820, 60 },
+    [500896] = { 500897, 60 },
+    [500932] = { 500933, 60 },
+}
+
+local PET_PARENT = {}
+for child, row in pairs(PET_RANK) do
+    local evo = row[1]
+    if type(evo) == "number" and PET_PARENT[evo] == nil then PET_PARENT[evo] = child end
+end
+local function hatch_base_pid(pid)
+    local seen = {}
+    while PET_PARENT[pid] and not seen[pid] do
+        seen[pid] = true
+        pid = PET_PARENT[pid]
+    end
+    return pid
+end
+
+
 --------------------------------------------------------------------------------
 -- 内部工具函数
 --------------------------------------------------------------------------------
@@ -131,6 +368,22 @@ end
 --------------------------------------------------------------------------------
 -- 状态存储
 --------------------------------------------------------------------------------
+-- 大世界可自动捕捉物种：capture_points.generated.hpp 里有 kind=f 且 hasAppear=0 的固定点。
+-- 没在这个表里、又不能进化却能用蛋出的缺口，只做手孵提示，不自动孵化。
+local WORLD_CAPTURE_SPECIES = { [500001]=true, [500002]=true, [500003]=true, [500005]=true, [500006]=true, [500007]=true, [500023]=true, [500024]=true, [500025]=true, [500035]=true, [500037]=true, [500038]=true, [500040]=true, [500041]=true, [500043]=true, [500044]=true, [500045]=true, [500046]=true, [500047]=true, [500051]=true, [500052]=true, [500053]=true, [500057]=true, [500058]=true, [500064]=true, [500065]=true, [500066]=true, [500067]=true, [500068]=true, [500083]=true, [500084]=true, [500092]=true, [500093]=true, [500095]=true, [500096]=true, [500097]=true, [500098]=true, [500114]=true, [500115]=true, [500117]=true, [500118]=true, [500120]=true, [500126]=true, [500127]=true, [500129]=true, [500130]=true, [500132]=true, [500133]=true, [500134]=true, [500135]=true, [500138]=true, [500139]=true, [500140]=true, [500147]=true, [500148]=true, [500156]=true, [500157]=true, [500158]=true, [500164]=true, [500165]=true, [500166]=true, [500173]=true, [500174]=true, [500175]=true, [500179]=true, [500180]=true, [500181]=true, [500185]=true, [500186]=true, [500187]=true, [500206]=true, [500207]=true, [500208]=true, [500209]=true, [500213]=true, [500214]=true, [500215]=true, [500216]=true, [500220]=true, [500247]=true, [500248]=true, [500249]=true, [500254]=true, [500255]=true, [500256]=true, [500293]=true, [500294]=true, [500295]=true, [500313]=true, [500353]=true, [500354]=true, [500355]=true, [500357]=true, [500358]=true, [500360]=true, [500365]=true, [500366]=true, [500367]=true, [500368]=true, [500369]=true, [500370]=true, [500371]=true, [500399]=true, [500419]=true, [500420]=true, [500421]=true, [500467]=true, [500468]=true, [500469]=true, [500470]=true, [500516]=true, [500517]=true, [500518]=true, [500557]=true, [500558]=true, [500573]=true, [500574]=true, [500575]=true, [500576]=true, [500599]=true, [500600]=true, [500601]=true, [500605]=true, [500606]=true, [500713]=true, [500714]=true, [500715]=true, [500812]=true, [500813]=true, [500817]=true, [500818]=true, [500819]=true, [500820]=true, [500896]=true, [500897]=true, [500932]=true, [500933]=true }
+-- 用户确认：以下大世界没有对应奇波、没有其他来源，只能孵蛋（或孵出基础形态后进化）。
+-- 图鉴编号 NO.1–9 / 157–158 / 166–167 / 176–186 / 190–195 / 198（不含 A 后缀变体）。
+local HATCH_ONLY_SPECIES = { [500026]=true, [500054]=true, [500055]=true, [500056]=true, [500069]=true, [500070]=true, [500079]=true, [500080]=true, [500081]=true, [500110]=true, [500111]=true, [500167]=true, [500168]=true, [500244]=true, [500245]=true, [500246]=true, [500258]=true, [500259]=true, [500260]=true, [500261]=true, [500262]=true, [500263]=true, [500319]=true, [500320]=true, [500609]=true, [500610]=true, [500611]=true, [500764]=true, [500765]=true, [500766]=true, [500871]=true, [500020]=true}
+local EGG_ONLY_SPECIES = HATCH_ONLY_SPECIES
+-- 用户说明：图鉴编号带 A/B 后缀的是好感度 / 剧情赠送奇波，不算大世界缺口，也不手孵。
+local GIFT_ONLY_SPECIES = { [500072]=true, [500091]=true, [500296]=true, [500297]=true, [500298]=true, [500309]=true, [500356]=true, [500490]=true, [500544]=true, [500639]=true, [500747]=true, [500748]=true, [500750]=true, [500751]=true, [500752]=true, [500753]=true, [500754]=true, [500755]=true }
+-- 用户补充：库库 / 火岩灵能抓（它们没有 f+appear0 的可抓点：库库 w、火岩灵是带条件 f）。
+local EXTRA_CAPTURE_SPECIES = { [500304]=true, [500211]=true }
+-- 用户说明：NO.196 / NO.197 是特殊 Boss 奇波，每周只能星结一次，不走普通捕捉/孵蛋。
+local SPECIAL_BOSS_SPECIES = { [500537]=true, [500364]=true }
+-- 用户说明：NO.199 / NO.200 是周期 Boss 奇波，每周一 / 周四刷新，不走普通自动抓/手孵。
+local PERIODIC_BOSS_SPECIES = { [500220]=true, [500313]=true }
+
 local state = {
     cfg = {
         farmMode = 0, -- 0=日常委托(银光闪闪Lv1), 1=日渡尘影(塑流圜影Ⅰ)
@@ -144,6 +397,8 @@ local state = {
         castDelay = 0.15,
         exitWait = 1.00,
         stallLimit = 3,
+        autoEvolve = false,
+        autoCapture = false,
     },
     running = false,
     phase = "IDLE",
@@ -151,6 +406,25 @@ local state = {
     phaseTimer = 0.0,
     totalClock = 0.0,
     pollTimer = 0.0,
+    evoAuto = false,
+    evoTried = {},
+    evoRescanAt = nil,
+    evoPageCheckAt = nil,
+    evoPageCheckTries = 0,
+    hatchAuto = false,
+    hatchTried = {},
+    hatchRescanAt = nil,
+    hatchPending = false,
+    hatchPendingChecks = 0,
+    hatchLastFree = nil,
+    autoFill = false,
+    autoFillCaptureWanted = false,
+    autoFillCaptureTried = false,
+    autoFillEvoTried = false,
+    hatchHintCount = 0,
+    hatchHintRows = {},
+    completionReport = { kind = "none" },
+    autoFillNextAt = 0.0,
     inDungeon = false,
     inAbyss = false,
     abyssUnlocked = false,
@@ -166,6 +440,16 @@ local state = {
         doneCount = 0,
         todoCount = 0,
         missingCount = 0,
+        noHouseCount = 0,
+        eggCanFillCount = 0,
+        eggReadyCount = 0,
+        evoCanFillCount = 0,
+        noPathCount = 0,
+        eggOnlyCount = 0,
+        hatchHintCount = 0,
+        giftOnlyCount = 0,
+        specialBossCount = 0,
+        periodicBossCount = 0,
         totalBatches = 0,
         totalRuns = 0,
         totalPets = 0,
@@ -592,123 +876,99 @@ local function extract_name_from_taskname(txt)
     return nil
 end
 
-local function build_workflow_from_list()
-    local allow_dup = state.cfg.allowDuplicateSpecies
-    local sim = {}
-    local pool = {}
+-- 图鉴编号（kibo_sources.json 的 codex）：用于严格按图鉴编号升序排班。A/B 后缀变体同号。
+local PET_CODEX = {
+    [500001]=56, [500002]=32, [500003]=33, [500004]=34, [500005]=20, [500006]=21, [500007]=22, [500020]=81,
+    [500021]=82, [500022]=83, [500023]=12, [500024]=13, [500025]=146, [500026]=192, [500035]=39, [500037]=78,
+    [500038]=79, [500039]=80, [500040]=160, [500041]=161, [500042]=162, [500043]=168, [500044]=169, [500045]=170,
+    [500046]=43, [500047]=44, [500048]=45, [500051]=103, [500052]=104, [500053]=105, [500054]=184, [500055]=185,
+    [500056]=186, [500057]=145, [500058]=87, [500064]=52, [500065]=54, [500066]=112, [500067]=113, [500068]=114,
+    [500069]=176, [500070]=177, [500072]=83, [500079]=178, [500080]=179, [500081]=180, [500082]=164, [500083]=100,
+    [500084]=101, [500085]=102, [500091]=145, [500092]=55, [500093]=18, [500095]=69, [500096]=70, [500097]=133,
+    [500098]=134, [500110]=190, [500111]=191, [500114]=29, [500115]=30, [500116]=31, [500117]=115, [500118]=116,
+    [500120]=38, [500123]=40, [500124]=41, [500125]=42, [500126]=23, [500127]=24, [500128]=25, [500129]=66,
+    [500130]=67, [500131]=68, [500132]=10, [500133]=57, [500134]=58, [500135]=98, [500137]=99, [500138]=106,
+    [500139]=107, [500140]=108, [500147]=26, [500148]=27, [500149]=28, [500156]=49, [500157]=50, [500158]=51,
+    [500164]=46, [500165]=47, [500166]=48, [500167]=166, [500168]=167, [500173]=35, [500174]=36, [500175]=37,
+    [500179]=119, [500180]=120, [500181]=121, [500185]=171, [500186]=137, [500187]=138, [500206]=62, [500207]=59,
+    [500208]=60, [500209]=61, [500211]=131, [500212]=132, [500213]=19, [500214]=124, [500215]=125, [500216]=126,
+    [500220]=199, [500231]=147, [500244]=4, [500245]=5, [500246]=6, [500247]=95, [500248]=96, [500249]=97,
+    [500254]=142, [500255]=143, [500256]=144, [500258]=1, [500259]=2, [500260]=3, [500261]=7, [500262]=8,
+    [500263]=9, [500293]=154, [500294]=155, [500295]=156, [500296]=54, [500297]=12, [500298]=13, [500304]=187,
+    [500305]=188, [500306]=189, [500309]=165, [500313]=200, [500319]=157, [500320]=158, [500321]=159, [500353]=53,
+    [500354]=117, [500355]=118, [500356]=83, [500357]=76, [500358]=77, [500360]=175, [500364]=197, [500365]=63,
+    [500366]=64, [500367]=65, [500368]=71, [500369]=72, [500370]=73, [500371]=86, [500399]=127, [500419]=139,
+    [500420]=140, [500421]=141, [500467]=84, [500468]=85, [500469]=90, [500470]=91, [500490]=166, [500516]=151,
+    [500517]=152, [500518]=153, [500537]=196, [500544]=184, [500557]=122, [500558]=123, [500573]=172, [500574]=173,
+    [500575]=174, [500576]=163, [500599]=128, [500600]=129, [500601]=130, [500602]=94, [500605]=88, [500606]=89,
+    [500609]=181, [500610]=182, [500611]=183, [500639]=159, [500713]=109, [500714]=110, [500715]=111, [500747]=49,
+    [500748]=11, [500750]=122, [500751]=61, [500752]=127, [500753]=116, [500754]=57, [500755]=200, [500764]=193,
+    [500765]=194, [500766]=195, [500812]=148, [500813]=149, [500814]=150, [500815]=92, [500816]=93, [500817]=14,
+    [500818]=15, [500819]=74, [500820]=75, [500871]=198, [500896]=16, [500897]=17, [500932]=135, [500933]=136,
+}
 
+local function build_workflow_from_list()
+    local pool = {}
     for _, e in ipairs(state.catalogList) do
         if not e.isDone and e.remaining > 0 and #e.idleGuids > 0 then
-            sim[e.petId] = e.remaining
             pool[#pool + 1] = e
         end
     end
+
+    -- 按图鉴编号升序排队；固定一队三只不同图鉴（每槽一个物种）。
+    table.sort(pool, function(a, b)
+        local ca, cb = PET_CODEX[a.petId] or 999999, PET_CODEX[b.petId] or 999999
+        if ca ~= cb then return ca < cb end
+        return a.petId < b.petId
+    end)
+
+    local sim = {}
+    for _, e in ipairs(pool) do sim[e.petId] = e.remaining end
 
     local batches = {}
     local total_runs = 0
     local total_batches = 0
 
-    for _ = 1, 300 do
+    for _ = 1, 1000 do
         local active = {}
         for _, e in ipairs(pool) do
-            if (sim[e.petId] or 0) > 0 then
-                active[#active + 1] = e
-            end
+            if (sim[e.petId] or 0) > 0 then active[#active + 1] = e end
         end
         if #active == 0 then break end
 
-        table.sort(active, function(a, b)
-            local ra, rb = sim[a.petId], sim[b.petId]
-            if ra ~= rb then return ra > rb end
-            return a.petId < b.petId
-        end)
-
         local slots = {}
-        local copies = {}
-        local used_guid = {}
-
-        local function push_slot(entry, guid)
-            local gstr = tostring(guid)
-            if used_guid[gstr] then return false end
-            used_guid[gstr] = true
+        for i = 1, math.min(3, #active) do
+            local e = active[i]
+            local guid = e.idleGuids[1]
             slots[#slots + 1] = {
-                petId = entry.petId,
-                name = entry.name,
+                petId = e.petId,
+                name = e.name,
                 guid = guid,
-                guidStr = gstr,
-                cur = entry.count,
-                target = entry.target,
-                simRem = sim[entry.petId],
+                guidStr = tostring(guid),
+                cur = e.count,
+                target = e.target,
+                simRem = sim[e.petId],
             }
-            copies[entry.petId] = (copies[entry.petId] or 0) + 1
-            return true
         end
 
-        if allow_dup then
-            local lead = active[1]
-            local max_take = math.min(3, #lead.idleGuids, sim[lead.petId])
-            local taken = 0
-            for i = 1, #lead.idleGuids do
-                if taken >= max_take then break end
-                if push_slot(lead, lead.idleGuids[i]) then taken = taken + 1 end
-            end
-            local lead_runs = math.max(1, math.ceil(sim[lead.petId] / math.max(1, taken)))
-
-            -- 其余空槽优先匹配剩余所需轮数最接近 lead_runs 的物种
-            local safety = 0
-            while #slots < 3 and safety < 10 do
-                safety = safety + 1
-                local best = nil
-                local best_diff = 1e9
-                for _, cand in ipairs(active) do
-                    local cused = copies[cand.petId] or 0
-                    if cused < #cand.idleGuids and sim[cand.petId] > cused then
-                        local diff = math.abs(sim[cand.petId] - lead_runs)
-                        if diff < best_diff then
-                            best_diff = diff
-                            best = cand
-                        end
-                    end
-                end
-                if not best then break end
-                local cused = copies[best.petId] or 0
-                local can_add = math.min(3 - #slots, #best.idleGuids - cused, sim[best.petId] - cused)
-                local added = 0
-                for i = 1, #best.idleGuids do
-                    if added >= can_add then break end
-                    if push_slot(best, best.idleGuids[i]) then added = added + 1 end
-                end
-                if added == 0 then break end
-            end
-        else
-            for i = 1, math.min(3, #active) do
-                push_slot(active[i], active[i].idleGuids[1])
-            end
-        end
-
-        if #slots == 0 then break end
-
-        -- 计算本批持续轮数：直到任意物种达成 0（以便尽快切换满编空槽）
+        -- 跑 runs 轮后，本队里剩余最小的那个物种刚好满50；它的槽位下一批由后续编号补上，
+        -- 其余没满的物种继续留在队里（滚动窗口）。
         local runs = 1e9
-        for pid, cp in next, copies do
-            local r = math.ceil((sim[pid] or 0) / math.max(1, cp))
+        for _, sl in ipairs(slots) do
+            local r = math.ceil(sim[sl.petId])
             if r < 1 then r = 1 end
             if r < runs then runs = r end
         end
         if runs == 1e9 then runs = 1 end
 
-        for pid, cp in next, copies do
-            sim[pid] = math.max(0, (sim[pid] or 0) - runs * cp)
+        for _, sl in ipairs(slots) do
+            sim[sl.petId] = math.max(0, sim[sl.petId] - runs)
         end
 
         total_batches = total_batches + 1
         total_runs = total_runs + runs
         if #batches < MAX_PREVIEW_BATCHES then
-            batches[#batches + 1] = {
-                index = total_batches,
-                slots = slots,
-                runs = runs,
-            }
+            batches[#batches + 1] = { index = total_batches, slots = slots, runs = runs }
         end
     end
 
@@ -757,6 +1017,33 @@ local function pick_active_skill_task(entry, task_tpl)
     return best_t, best_row
 end
 
+local egg_name_cache = {}
+local function get_egg_name(gtpl, cid)
+    if egg_name_cache[cid] then return egg_name_cache[cid] end
+    local name = ""
+    if gtpl then
+        local egg_tpl = pget(function() return gtpl:getPetEggTpl() end)
+        if egg_tpl then
+            local row = pget(function() return egg_tpl:getTplById(cid) end)
+            if row then
+                local v = pget(function() return egg_tpl:getName(row) end)
+                if type(v) == "string" then name = v end
+            end
+        end
+    end
+    if name == "" then name = "蛋#" .. tostring(cid) end
+    egg_name_cache[cid] = name
+    return name
+end
+
+local function get_formation_ctx()
+    local fmgr = gget("L_FormationManager")
+    if not fmgr then return nil, nil, nil end
+    local fType = pget(function() return fmgr:getCurFormationType() end) or 1
+    local fIdx = pget(function() return fmgr:getUsingTeamIndex(fType) end) or 1
+    return fmgr, fType, fIdx
+end
+
 function M.scan(quiet)
     local cstore = gget("L_CatalogStore")
     local pstore = gget("L_PetStore")
@@ -784,6 +1071,17 @@ function M.scan(quiet)
     local by_pid = {} -- petId -> { idle = {}, working = 0, name = "" }
     local total_pets, idle_pets, working_pets = 0, 0, 0
     local pet_list = pget(function() return pstore:getPetList() end)
+    -- Never auto-evolve a pet that is currently in one of the three formation slots.
+    local formation_guids = {}
+    do
+        local fmgr, fType, fIdx = get_formation_ctx()
+        if fmgr then
+            for s = 1, 3 do
+                local gg = pget(function() return fmgr:getFormationPosPetGuid(fType, fIdx, s) end)
+                if gg and gg ~= 0 then formation_guids[tostring(gg)] = true end
+            end
+        end
+    end
     if type(pet_list) == "table" then
         for _, p in next, pet_list do
             if type(p) == "table" then
@@ -825,7 +1123,7 @@ function M.scan(quiet)
     -- 2. 扫描图鉴主动技能任务 (cond[1] == 13081)
     local map = {}
     local list = {}
-    local done_cnt, todo_cnt, missing_cnt = 0, 0, 0
+    local done_cnt, todo_cnt, missing_cnt, no_house_cnt = 0, 0, 0, 0
 
     for pid, entry in next, cstore.data.petCatalog do
         if type(entry) == "table" and type(entry.tasks) == "table" then
@@ -865,11 +1163,13 @@ function M.scan(quiet)
                         todo_cnt = todo_cnt + 1
                     else
                         missing_cnt = missing_cnt + 1
+                        if rec == nil then no_house_cnt = no_house_cnt + 1 end
                     end
                 end
 
                 local item = {
                     petId = pid,
+                    codex = PET_CODEX[pid] or 0,
                     name = name,
                     taskId = skill_task.task_id,
                     count = cur_count,
@@ -879,10 +1179,167 @@ function M.scan(quiet)
                     idleGuids = idle_guids,
                     idleCount = #idle_guids,
                     workingCount = working_n,
+                    noHouse = (rec == nil),
                 }
                 map[pid] = item
                 list[#list + 1] = item
             end
+        end
+    end
+
+    -- 3. 标注「小屋没有」目标的补齐途径：袋中蛋 / 可直接进化的前体
+    local missing_set = {}
+    for _, it in ipairs(list) do
+        if not it.isDone and it.noHouse then missing_set[it.petId] = it end
+    end
+    local egg_fill_cnt, evo_fill_cnt = 0, 0
+    local eggs = pget(function() return pstore:getPetEggList() end)
+    if type(eggs) == "table" then
+        for _, e in pairs(eggs) do
+            local cid = tonumber(type(e) == "table" and (e.configId or e.config_id) or nil)
+            local pool = cid and EGG_POOL[cid]
+            if pool then
+                local hatch_state = tonumber(e.hatch_state) or 0
+                for tid in pairs(pool) do
+                    local it = missing_set[tid]
+                    if it then
+                        it.eggCount = (it.eggCount or 0) + 1
+                        if e.lock_state ~= true then
+                            if hatch_state == 0 then
+                                it.eggIdleCount = (it.eggIdleCount or 0) + 1
+                                it.eggGuids = it.eggGuids or {}
+                                it.eggGuids[#it.eggGuids + 1] = { guid = e.guid, configId = cid }
+                            elseif hatch_state == 1 or hatch_state == 2 then
+                                it.eggQueuedCount = (it.eggQueuedCount or 0) + 1
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if type(pet_list) == "table" then
+        for _, p in next, pet_list do
+            if type(p) == "table" then
+                local gid = pget(function() return p.guid end)
+                local pid = tonumber(pget(function() return p.petId end) or pget(function() return p.id end))
+                local rr = pid and PET_RANK[pid]
+                local target = rr and missing_set[rr[1]]
+                -- Never auto-evolve a protected pet: locked, working/dispatched, or isWorking().
+                local locked = pget(function() return p.lock_state == true end) == true
+                local ws = tonumber(pget(function() return p.work_status end) or 0) or 0
+                local wb = tonumber(pget(function() return p.work_build end) or 0) or 0
+                local iw = (type(p.isWorking) == "function") and (pget(function() return p:isWorking() end) == true) or false
+                local protected = locked or ws ~= 0 or wb ~= 0 or iw
+                if gid and target and not protected and not formation_guids[tostring(gid)] and pget(function() return pstore:isShowPetBoxEvoReddot(gid) end) then
+                    target.evoGuids = target.evoGuids or {}
+                    target.evoGuids[#target.evoGuids + 1] = gid
+                end
+            end
+        end
+    end
+    local egg_ready_cnt = 0
+    for _, it in ipairs(list) do
+        it.eggCount = it.eggCount or 0
+        it.eggIdleCount = it.eggIdleCount or 0
+        it.evoCount = it.evoGuids and #it.evoGuids or 0
+        it.worldCapture = WORLD_CAPTURE_SPECIES[it.petId] == true
+        it.giftOnly = GIFT_ONLY_SPECIES[it.petId] == true
+        it.specialBoss = SPECIAL_BOSS_SPECIES[it.petId] == true
+        it.periodicBoss = PERIODIC_BOSS_SPECIES[it.petId] == true
+        it.forceCapture = EXTRA_CAPTURE_SPECIES[it.petId] == true
+        it.worldCapture = it.worldCapture or it.forceCapture
+        if HATCH_ONLY_SPECIES[it.petId] then it.worldCapture = false end
+        it.acq = ""
+        if not it.isDone and it.noHouse then
+            if it.evoCount > 0 then it.acq = "evo" end
+            if it.eggCount > 0 then it.acq = (it.acq == "" and "egg" or "evo+egg") end
+            if it.evoCount > 0 then evo_fill_cnt = evo_fill_cnt + 1 end
+            if it.eggCount > 0 then egg_fill_cnt = egg_fill_cnt + 1 end
+            if it.eggIdleCount > 0 then egg_ready_cnt = egg_ready_cnt + 1 end
+        end
+    end
+    local egg_only_cnt = 0
+    for _, it in ipairs(list) do
+        if not it.isDone and it.noHouse and EGG_ONLY_SPECIES[it.petId] then
+            it.eggOnly = true
+            egg_only_cnt = egg_only_cnt + 1
+        end
+    end
+    local no_path_cnt = 0
+    for _, it in ipairs(list) do
+        -- 能捕捉的优先捕捉：不再要求蛋=0、可进化=0；所有大世界可抓的无小屋缺口先抓。
+        if not it.isDone and it.noHouse and it.worldCapture and not it.giftOnly and not it.specialBoss and not it.periodicBoss then
+            no_path_cnt = no_path_cnt + 1
+        end
+    end
+
+    -- 只能孵蛋（用户给的图鉴编号名单）：没小屋、当前不能进化时，只提示可手孵的蛋。
+    -- 高阶形态追到基础形态的蛋：例 NO.3 萝冠灵狐 -> 小芽狐蛋。
+    local HATCH_EGGS = {}
+    for cid, pool in pairs(EGG_POOL or {}) do
+        for pid, weight in pairs(pool) do
+            local list = HATCH_EGGS[pid]
+            if not list then list = {}; HATCH_EGGS[pid] = list end
+            list[#list + 1] = { cid = cid, weight = weight }
+        end
+    end
+    for _, v in pairs(HATCH_EGGS) do
+        table.sort(v, function(a, b)
+            if a.weight ~= b.weight then return a.weight > b.weight end
+            return a.cid < b.cid
+        end)
+    end
+    local hint_rows, hatch_only_cnt = {}, 0
+    for _, it in ipairs(list) do
+        it.hatchOnly = HATCH_ONLY_SPECIES[it.petId] == true
+        local base = hatch_base_pid(it.petId)
+        local cands = HATCH_EGGS[base]
+        it.eggSource = (cands ~= nil and #cands > 0)
+        local can_hatch_hint = it.hatchOnly or it.specialBoss or it.periodicBoss or (it.worldCapture and not it.giftOnly)
+        if not it.isDone and it.noHouse and it.evoCount == 0 and can_hatch_hint then
+            local eggs, seen, shown = {}, {}, 0
+            if cands then
+                for i = 1, #cands do
+                    local c = cands[i]
+                    if c.weight >= 100 then
+                        local nm = get_egg_name(gtpl, c.cid)
+                        if not seen[nm] then
+                            seen[nm] = true
+                            local egg = { name = nm, exchange = nm:find("恒光", 1, true) ~= nil }
+                            if c.weight >= 10000 then
+                                egg.guaranteed = true
+                            else
+                                egg.chance = math.floor(c.weight / 100 + 0.5)
+                            end
+                            eggs[#eggs + 1] = egg
+                            shown = shown + 1
+                            if shown >= 5 then break end
+                        end
+                    end
+                end
+            end
+            if #eggs > 0 then
+                hint_rows[#hint_rows + 1] = {
+                    name = it.name,
+                    capturable = it.worldCapture and not it.hatchOnly and not it.specialBoss and not it.periodicBoss,
+                    viaBase = base ~= it.petId,
+                    more = cands and #cands > shown and #cands or 0,
+                    held = it.eggCount or 0,
+                    eggs = eggs,
+                }
+                hatch_only_cnt = hatch_only_cnt + 1
+            end
+        end
+    end
+    state.hatchHintCount = hatch_only_cnt
+    state.hatchHintRows = hint_rows
+    local gift_only_cnt, special_boss_cnt, periodic_boss_cnt = 0, 0, 0
+    for _, it in ipairs(list) do
+        if not it.isDone and it.noHouse then
+            if it.giftOnly then gift_only_cnt = gift_only_cnt + 1 end
+            if it.specialBoss then special_boss_cnt = special_boss_cnt + 1 end
+            if it.periodicBoss then periodic_boss_cnt = periodic_boss_cnt + 1 end
         end
     end
 
@@ -900,6 +1357,16 @@ function M.scan(quiet)
         doneCount = done_cnt,
         todoCount = todo_cnt,
         missingCount = missing_cnt,
+        noHouseCount = no_house_cnt,
+        eggCanFillCount = egg_fill_cnt,
+        eggReadyCount = egg_ready_cnt,
+        evoCanFillCount = evo_fill_cnt,
+        noPathCount = no_path_cnt,
+        eggOnlyCount = egg_only_cnt,
+        hatchHintCount = hatch_only_cnt,
+        giftOnlyCount = gift_only_cnt,
+        specialBossCount = special_boss_cnt,
+        periodicBossCount = periodic_boss_cnt,
         totalBatches = 0,
         totalRuns = 0,
         totalPets = total_pets,
@@ -910,8 +1377,8 @@ function M.scan(quiet)
     state.abyssUnlocked = check_abyss_unlocked()
     state.lastError = ""
     if not quiet then
-        add_log(string.format("扫描完成：图鉴%d只(满%d / 待刷%d / 缺闲置%d)，小屋%d只(闲置%d / 打工%d)，预计%d批 / %d轮",
-            #list, done_cnt, todo_cnt, missing_cnt, total_pets, idle_pets, working_pets,
+        add_log(string.format("扫描完成：图鉴%d只(满%d / 待刷%d / 缺闲置%d，其中小屋没有%d)，小屋%d只(闲置%d / 打工%d)，预计%d批 / %d轮",
+            #list, done_cnt, todo_cnt, missing_cnt, no_house_cnt, total_pets, idle_pets, working_pets,
             state.summary.totalBatches, state.summary.totalRuns))
     end
     return true
@@ -1084,14 +1551,6 @@ end
 --------------------------------------------------------------------------------
 -- 编队换宠 / 副本进出 / 切人放技能
 --------------------------------------------------------------------------------
-local function get_formation_ctx()
-    local fmgr = gget("L_FormationManager")
-    if not fmgr then return nil, nil, nil end
-    local fType = pget(function() return fmgr:getCurFormationType() end) or 1
-    local fIdx = pget(function() return fmgr:getUsingTeamIndex(fType) end) or 1
-    return fmgr, fType, fIdx
-end
-
 local function find_pet_slot(fmgr, fType, fIdx, guid)
     local target = tostring(guid)
     for s = 1, 3 do
@@ -1333,7 +1792,9 @@ local function step_swap(dt)
     if not batch or not batch.slots or #batch.slots == 0 then
         if state.singleStep == "swap" then return finish_single_step("无可用排班批次") end
         if not prepare_next_batch() then
-            M.stop("全部可刷奇波已完成！")
+            if not M.try_auto_fill_after_farm() then
+                M.stop("全部可刷奇波已完成！")
+            end
         end
         return
     end
@@ -1992,6 +2453,7 @@ local function step_wait_world(in_dungeon, loading_done, ctrl_valid)
             state.stallCount = 0
             add_log(string.format("第%d轮完成：图鉴计数 +%d（本批已有奇波满50，切换下一批）", state.runsCompleted, gained))
             if not prepare_next_batch() then
+                if M.try_auto_fill_after_farm() then return end
                 M.stop("恭喜！全部可刷奇波的图鉴主动技能任务已完成！")
                 return
             end
@@ -2342,6 +2804,7 @@ local function step_abyss_wait_world(in_abyss, loading_done, ctrl_valid)
             return finish_single_step("单步退出深渊完成")
         end
         if not prepare_next_batch() then
+            if M.try_auto_fill_after_farm() then return end
             M.stop("恭喜！全部可刷奇波的图鉴主动技能任务已完成！")
             return
         end
@@ -2355,6 +2818,253 @@ end
 --------------------------------------------------------------------------------
 -- 公开接口
 --------------------------------------------------------------------------------
+-- 自动进化：用游戏自己的 playEvolutionTimeline(guid) 把可进化到缺口目标的奇波升阶。
+-- playEvolutionTimeline 会打开 pagePetEvo 结算页；不点“继续”就会一直停在那里。
+-- 这里等它出现后直接请求关闭，再继续原有的 5 秒重扫。
+local function close_evo_result_page()
+    local pname = "pagePetEvo"
+    local uim = pget(function() return CS.Azur.Gameplay.UI.UIManager end)
+    if uim then
+        local opening = pget(function() return uim.IsPageOpeningOrOpened(pname) end)
+        local showed = pget(function() return uim.IsPageShowed(pname) end)
+        if opening == true or showed == true then
+            local ok = pcall(function() uim.Close(pname, nil, nil, true) end)
+            if ok then
+                add_log("检测到进化结算页 pagePetEvo，已请求自动关闭")
+                return true
+            end
+        end
+    end
+    local lui = gget("L_UI")
+    if lui and type(lui.checkPageOpen) == "function" then
+        if pget(function() return lui:checkPageOpen(pname) end) == true then
+            if type(lui.close) == "function" then
+                pcall(function() lui:close(pname) end)
+                add_log("检测到进化结算页 pagePetEvo（L_UI），已请求自动关闭")
+                return true
+            end
+        end
+    end
+    return false
+end
+
+function M.evolve_missing_step()
+    local ps = gget("L_PetStore")
+    if not ps or type(ps.playEvolutionTimeline) ~= "function" then
+        add_log("自动进化停止：playEvolutionTimeline 接口不可用")
+        state.evoAuto = false
+        state.evoRescanAt = nil
+        return "no_api"
+    end
+    if type(state.catalogList) ~= "table" or #state.catalogList == 0 then
+        M.scan(true)
+    end
+    state.evoTried = state.evoTried or {}
+    local target, guid = nil, nil
+    for _, it in ipairs(state.catalogList) do
+        if not it.isDone and it.noHouse and it.evoCount and it.evoCount > 0 then
+            for _, g in ipairs(it.evoGuids or {}) do
+                if not state.evoTried[g] then target = it; guid = g; break end
+            end
+            if guid then break end
+        end
+    end
+    if not target or not guid then
+        state.evoAuto = false
+        state.evoRescanAt = nil
+        add_log("自动进化结束：没有可补且可直接进化的缺口了")
+        return "done"
+    end
+    state.evoTried[guid] = true
+    local ok, err = pcall(function() return ps:playEvolutionTimeline(guid) end)
+    if not ok then
+        add_log("自动进化请求失败：" .. tostring(err))
+        state.evoAuto = false
+        state.evoRescanAt = nil
+        return "error"
+    end
+    state.evoAuto = true
+    state.evoRescanAt = (os and os.time and os.time() or 0) + 5
+    state.evoPageCheckAt = state.totalClock + 1.0
+    state.evoPageCheckTries = 0
+    add_log(string.format("已请求进化 → %s（%s）；5秒后自动重扫", target.name, tostring(target.petId)))
+    return "sent"
+end
+
+function M.evolve_missing_start()
+    if state.running then return "running" end
+    state.evoAuto = true
+    state.evoTried = {}
+    state.evoRescanAt = nil
+    return M.evolve_missing_step()
+end
+
+-- 自动孵化：getHomeBuildProductDataList 只返回已占用的条目。
+-- 满位时三个桩各 4 条；清空后该桩 list 变 0 条。所以空位 = 4 - #list。
+-- 只从背包里 hatch_state==0（未排队、未孵化）且未锁定的蛋里，选池子含缺口目标的。
+local kHatchSlotsPerHouse = 4
+local function hatch_free_slot(ps, hs)
+    local okall, all = pcall(function() return hs:getAllCsHomeBuildData() end)
+    if not okall or type(all) ~= "table" then return nil, 0 end
+    local first, free = nil, 0
+    for _, b in pairs(all) do
+        local tp = pget(function() return hs:getHomeBuildingType(b) end)
+        if tp == 12 then
+            local list = pget(function() return hs:getHomeBuildProductDataList(b) end)
+            if type(list) == "table" then
+                local empty = kHatchSlotsPerHouse - #list
+                if empty > 0 then
+                    free = free + empty
+                    if not first then first = { bld = tonumber(b.guid), guid = tonumber(b.guid) } end
+                end
+            end
+        end
+    end
+    return first and first.bld, free
+end
+
+function M.hatch_missing_step()
+    local ps = gget("L_PetStore")
+    local hs = gget("L_HomeStore")
+    if not ps or not hs then
+        add_log("自动孵化停止：L_PetStore 或 L_HomeStore 不可用")
+        state.hatchAuto = false
+        state.hatchRescanAt = nil
+        return "no_api"
+    end
+    if type(state.catalogList) ~= "table" or #state.catalogList == 0 then M.scan(true) end
+    local bld, freeSlots = hatch_free_slot(ps, hs)
+    if state.hatchPending then
+        -- 放蛋请求到 UI 列表更新有延迟：等槽位占用增加后才允许下一发，避免以为还有空位连发。
+        if freeSlots < (state.hatchLastFree or freeSlots) then
+            state.hatchPending = false
+            state.hatchPendingChecks = 0
+        else
+            state.hatchPendingChecks = (state.hatchPendingChecks or 0) + 1
+            if state.hatchPendingChecks >= 3 then
+                state.hatchPending = false
+                state.hatchPendingChecks = 0
+                state.hatchAuto = false
+                state.hatchRescanAt = nil
+                add_log("自动孵化暂停：发出请求后槽位占用没有变化，避免重复放蛋")
+                return "no-change"
+            end
+            state.hatchRescanAt = (os and os.time and os.time() or 0) + 5
+            return "waiting"
+        end
+    end
+    if not bld or freeSlots <= 0 then
+        if not state.hatchFullNotified then
+            add_log("孵化队列已满：三个孵化桩没有空位；每30秒自动重查，有空位再放蛋（不发请求）")
+            state.hatchFullNotified = true
+        end
+        state.hatchAuto = true
+        state.hatchRescanAt = (os and os.time and os.time() or 0) + 30
+        return "full"
+    end
+    state.hatchFullNotified = false
+    state.hatchTried = state.hatchTried or {}
+    local target, chosen
+    for _, it in ipairs(state.catalogList) do
+        if not it.isDone and it.noHouse and (it.eggIdleCount or 0) > 0 then
+            for _, eg in ipairs(it.eggGuids or {}) do
+                if eg and eg.guid and not state.hatchTried[eg.guid] then target = it; chosen = eg; break end
+            end
+            if chosen then break end
+        end
+    end
+    if not chosen then
+        state.hatchAuto = false
+        state.hatchRescanAt = nil
+        add_log("自动孵化结束：没有可用的缺口蛋了（余蛋已在队列或没有对应蛋）")
+        return "none"
+    end
+    state.hatchTried[chosen.guid] = true
+    local ok, ret = pcall(function() return ps:req_hatchPetEgg(bld, chosen.guid, nil) end)
+    if not ok then
+        add_log("自动孵化请求失败：" .. tostring(ret))
+        state.hatchAuto = false
+        state.hatchRescanAt = nil
+        return "error"
+    end
+    add_log(string.format("req_hatchPetEgg(%s, %s) -> %s", tostring(bld), tostring(chosen.guid), tostring(ret)))
+    state.hatchAuto = true
+    state.hatchRescanAt = (os and os.time and os.time() or 0) + 5
+    state.hatchPending = true
+    state.hatchPendingChecks = 0
+    state.hatchLastFree = freeSlots
+    add_log(string.format("已把蛋 %s 放入孵化桩 %s（目标：%s）；5秒后自动重扫", tostring(chosen.configId), tostring(bld), target.name))
+    return "sent"
+end
+
+function M.hatch_missing_start()
+    if state.running then return "running" end
+    state.hatchAuto = true
+    state.hatchTried = {}
+    state.hatchRescanAt = nil
+    state.hatchFullNotified = false
+    state.hatchPending = false
+    state.hatchPendingChecks = 0
+    state.hatchLastFree = nil
+    return M.hatch_missing_step()
+end
+
+-- ===== 「开始自动挂机」后的自动补齐：捕捉 / 进化 / 孵化 =====
+local function auto_fill_missing_count()
+    local count = 0
+    for _, it in ipairs(state.catalogList) do
+        if not it.isDone and it.noHouse then count = count + 1 end
+    end
+    return count
+end
+
+-- 主循环没有可排班批次时调用：还有无小屋的未完成图鉴就转入 AUTO_FILL 阶段；
+-- 没有缺口返回 false，让调用方按原流程停止。
+function M.try_auto_fill_after_farm()
+    if not state.autoFill then return false end
+    if type(state.catalogList) ~= "table" or #state.catalogList == 0 then
+        if not M.scan(true) then return false end
+    end
+    local missing = auto_fill_missing_count()
+    if missing <= 0 then return false end
+    state.running = true
+    state.autoFillCaptureWanted = false
+    state.autoFillCaptureTried = false
+    state.autoFillEvoTried = state.evoAuto == true
+    state.autoFillNextAt = state.totalClock
+    set_phase("AUTO_FILL", string.format("自动补齐缺口（缺 %d 种）", missing))
+    add_log(string.format("自动挂机：可刷批次已清空，发现 %d 种无小屋奇波，开始自动补齐", missing))
+    return true
+end
+
+-- C++ 的自动抓缺口循环停下时回调这里（无新可抓点 / 20 次无目标 / 扫描失败）。
+function M.on_auto_capture_done(reason)
+    if not state.autoFill then return end
+    state.autoFillCaptureWanted = false
+    state.autoFillCaptureTried = true
+    state.autoFillNextAt = state.totalClock
+    add_log("自动挂机：自动抓缺口结束，检查是否获得可刷奇波")
+end
+
+-- 自动抓缺口收尾：把扫描后出现的可进化缺口交给已有自动流程。
+-- 孵化不再自动接上（用户要求只提示手孵）。
+function M.capture_followup()
+    if state.running then return "running" end
+    if type(state.catalogList) ~= "table" or #state.catalogList == 0 then
+        if not M.scan(true) then return "scan_failed" end
+    end
+    local evo = 0
+    for _, it in ipairs(state.catalogList) do
+        if not it.isDone and it.noHouse and (it.evoCount or 0) > 0 then evo = evo + 1 end
+    end
+    if state.cfg.autoEvolve and evo > 0 and not state.evoAuto then
+        M.evolve_missing_start()
+        add_log("自动抓缺口收尾：已自动接上进化的缺口")
+        return "started:进化"
+    end
+    return "idle"
+end
+
 function M.set_config(cfg)
     if type(cfg) ~= "table" then return end
     if type(cfg.farmMode) == "number" then
@@ -2388,6 +3098,8 @@ function M.set_config(cfg)
     if type(cfg.castDelay) == "number" then state.cfg.castDelay = math.max(0.02, cfg.castDelay) end
     if type(cfg.exitWait) == "number" then state.cfg.exitWait = math.max(0.20, cfg.exitWait) end
     if type(cfg.stallLimit) == "number" then state.cfg.stallLimit = math.max(1, math.floor(cfg.stallLimit)) end
+    if type(cfg.autoEvolve) == "boolean" then state.cfg.autoEvolve = cfg.autoEvolve end
+    if type(cfg.autoCapture) == "boolean" then state.cfg.autoCapture = cfg.autoCapture end
     if #state.catalogList > 0 then
         build_workflow_from_list()
     end
@@ -2410,6 +3122,10 @@ function M.start()
             ret_code = "scan_failed"
             return
         end
+        state.autoFill = true
+        state.autoFillCaptureWanted = false
+        state.autoFillNextAt = state.totalClock
+        state.completionReport = { kind = "none" }
         if state.cfg.farmMode == 1 then
             if not check_abyss_unlocked() then
                 add_log("无法启动：日渡尘影（塑流圜影Ⅰ）尚未解锁，请先推进主线或切换日常委托方案")
@@ -2418,6 +3134,11 @@ function M.start()
             end
             state.abyssUnlocked = true
             if not prepare_next_batch() then
+                if M.try_auto_fill_after_farm() then
+                    ret_code = "started"
+                    return
+                end
+                state.autoFill = false
                 add_log("没有可自动刷的奇波（均已满 50 或无闲置奇波）")
                 ret_code = "no_work"
                 return
@@ -2452,6 +3173,11 @@ function M.start()
             return
         end
         if not prepare_next_batch() then
+            if M.try_auto_fill_after_farm() then
+                ret_code = "started"
+                return
+            end
+            state.autoFill = false
             add_log("没有可自动刷的奇波（均已满 50 或无闲置奇波）")
             ret_code = "no_work"
             return
@@ -2475,12 +3201,36 @@ function M.start()
         add_log(state.lastError)
         return "error"
     end
+    if ret_code == "started" then
+        if state.cfg.autoEvolve and not state.evoAuto then  -- opt-in only; default off
+            state.evoAuto = true
+            state.evoTried = {}
+            state.evoRescanAt = nil
+            M.evolve_missing_step()
+        end
+    end
     return ret_code
 end
 
 function M.stop(reason)
     state.running = false
     state.singleStep = nil
+    state.autoFill = false
+    state.autoFillCaptureWanted = false
+    state.autoFillCaptureTried = false
+    state.autoFillEvoTried = false
+    state.autoFillNextAt = 0.0
+    -- Stopping must also stop the evolution/hatch helpers: tick() drives them before the
+    -- running check, so leaving these set would keep them going after stop/unload.
+    state.evoAuto = false
+    state.evoRescanAt = nil
+    state.evoPageCheckAt = nil
+    state.evoPageCheckTries = 0
+    state.evoTried = {}
+    state.hatchAuto = false
+    state.hatchRescanAt = nil
+    state.hatchPending = false
+    state.hatchPendingChecks = 0
     set_phase("IDLE", reason or "已停止")
     add_log("停止：" .. (reason or "用户手动停止"))
     return "stopped"
@@ -2574,11 +3324,132 @@ function M.step_exit()
     return "ok"
 end
 
+local function step_auto_fill(dt)
+    if state.autoFillCaptureWanted then return end
+    if state.totalClock < (state.autoFillNextAt or 0) then return end
+    state.autoFillNextAt = state.totalClock + 1.0
+
+    if not M.scan(true) then
+        state.autoFillNextAt = state.totalClock + 3.0
+        return
+    end
+    if #state.workflow > 0 then
+        state.running = false
+        local r = M.start()
+        if r == "started" then
+            add_log("自动挂机：已补齐奇波，继续自动刷技能")
+            return
+        end
+        state.running = true
+        set_phase("AUTO_FILL", string.format("补齐后重新启动失败：%s", tostring(r)))
+        state.autoFillNextAt = state.totalClock + 3.0
+        return
+    end
+
+    local missing = auto_fill_missing_count()
+    if missing <= 0 then
+        state.autoFill = false
+        state.running = false
+        state.completionReport = { kind = "all_done" }
+        M.stop("恭喜！全部图鉴的奇波主动技能任务已完成！")
+        return
+    end
+
+    -- 能进化优先进化；进化没有可用的了，再去尝试大世界捕捉；最后才是手孵提示。
+    if state.evoAuto then
+        state.autoFillEvoTried = true
+        return
+    end
+    if state.cfg.autoEvolve and not state.autoFillEvoTried and (state.summary.evoCanFillCount or 0) > 0 then
+        state.autoFillEvoTried = true
+        state.evoAuto = true
+        state.evoTried = {}
+        state.evoRescanAt = nil
+        state.evoPageCheckAt = nil
+        state.evoPageCheckTries = 0
+        add_log(string.format("自动挂机：%d 种缺口可进化，开始自动进化", state.summary.evoCanFillCount))
+        M.evolve_missing_step()
+        state.autoFillNextAt = state.totalClock + 1.0
+        return
+    end
+
+    if not state.autoFillCaptureTried then
+        if state.cfg.autoCapture and (state.summary.noPathCount or 0) > 0 then
+            state.autoFillCaptureTried = true
+            state.autoFillCaptureWanted = true
+            state.autoFillNextAt = state.totalClock + 2.0
+            set_phase("AUTO_FILL", "自动抓缺口")
+            add_log(string.format("自动挂机：%d 种无小屋缺口可尝试捕捉，开始自动抓缺口", state.summary.noPathCount))
+            return
+        end
+        state.autoFillCaptureTried = true
+    end
+
+    -- 自动挂机真正结束后才生成待办（只在「日志」页展示，不在扫描后常驻工作流页）
+    -- Lua 只返回结构化数据，显示文案由 C++ 按当前语言本地化
+    local gift_names = {}
+    for _, it in ipairs(state.catalogList) do
+        if not it.isDone and it.noHouse and it.giftOnly then gift_names[#gift_names + 1] = it.name end
+    end
+    state.completionReport = {
+        kind = "todo",
+        missing = missing,
+        giftNames = gift_names,
+        hatch = (state.hatchHintCount or 0) > 0 and (state.hatchHintRows or {}) or {},
+    }
+    add_log("自动挂机完成：还剩 " .. tostring(missing) .. " 种无小屋图鉴未补齐，待办清单见「日志」页。")
+    state.autoFill = false
+    state.running = false
+    local stop_msg = string.format("自动挂机结束：已尝试可补齐的缺口，仍有 %d 种奇波暂无获取途径", missing)
+    local gift_missing = state.summary.giftOnlyCount or 0
+    if gift_missing > 0 then
+        stop_msg = stop_msg .. string.format("（其中 %d 种是 A/B 后缀的好感度/剧情赠送）", gift_missing)
+    end
+    local boss_missing = state.summary.specialBossCount or 0
+    if boss_missing > 0 then
+        stop_msg = stop_msg .. string.format("（其中 %d 种是每周可星结1次的特殊Boss，也可孵蛋）", boss_missing)
+    end
+    local periodic_missing = state.summary.periodicBossCount or 0
+    if periodic_missing > 0 then
+        stop_msg = stop_msg .. string.format("（其中 %d 种是每周一/周四刷新的周期Boss，也可孵蛋）", periodic_missing)
+    end
+    M.stop(stop_msg)
+end
+
 function M.tick(dt)
     dt = tonumber(dt) or 0.016
     if dt < 0 then dt = 0 elseif dt > 0.5 then dt = 0.5 end
     state.totalClock = state.totalClock + dt
 
+    if state.evoPageCheckAt and state.totalClock >= state.evoPageCheckAt then
+        state.evoPageCheckAt = nil
+        if close_evo_result_page() then
+            state.evoPageCheckTries = 0
+        else
+            state.evoPageCheckTries = (state.evoPageCheckTries or 0) + 1
+            if state.evoPageCheckTries < 30 then
+                state.evoPageCheckAt = state.totalClock + 0.5
+            end
+        end
+    end
+    if state.evoAuto and state.evoRescanAt and os.time() >= state.evoRescanAt then
+        state.evoRescanAt = nil
+        if M.scan(true) then
+            M.evolve_missing_step()
+        else
+            state.evoAuto = false
+            add_log("自动进化后重扫失败：" .. tostring(state.lastError))
+        end
+    end
+    if state.hatchAuto and state.hatchRescanAt and os.time() >= state.hatchRescanAt then
+        state.hatchRescanAt = nil
+        if M.scan(true) then
+            M.hatch_missing_step()
+        else
+            state.hatchAuto = false
+            add_log("自动孵化后重扫失败：" .. tostring(state.lastError))
+        end
+    end
     if not state.running then
         state.pollTimer = state.pollTimer + dt
         if state.pollTimer >= 0.5 then
@@ -2594,7 +3465,9 @@ function M.tick(dt)
     local in_scene = (state.cfg.farmMode == 1 or in_abyss) and in_abyss or in_dungeon
 
     local ok, err = xpcall(function()
-        if state.phase == "SWAP" then
+        if state.phase == "AUTO_FILL" then
+            step_auto_fill(dt)
+        elseif state.phase == "SWAP" then
             step_swap(dt)
         elseif state.phase == "ENTER" then
             step_enter(in_dungeon, loading_done, ctrl_valid)
@@ -2664,11 +3537,23 @@ function M.get_snapshot_json()
         resolvedEnterMode = state.resolvedEnterMode,
         dungeonDiag = state.dungeonDiag,
         activeBatchDesc = batch_desc,
+        autoFill = state.autoFill,
+        autoCaptureWanted = state.autoFillCaptureWanted,
+        completionReport = state.completionReport or { kind = "none" },
+        giftOnlyCount = state.summary.giftOnlyCount or 0,
+        specialBossCount = state.summary.specialBossCount or 0,
+        periodicBossCount = state.summary.periodicBossCount or 0,
         lastError = state.lastError,
         catalogTotal = state.summary.catalogTotal,
         doneCount = state.summary.doneCount,
         todoCount = state.summary.todoCount,
         missingCount = state.summary.missingCount,
+        noHouseCount = state.summary.noHouseCount,
+        eggCanFillCount = state.summary.eggCanFillCount,
+        eggReadyCount = state.summary.eggReadyCount,
+        evoCanFillCount = state.summary.evoCanFillCount,
+        noPathCount = state.summary.noPathCount,
+        eggOnlyCount = state.summary.eggOnlyCount,
         totalBatches = state.summary.totalBatches,
         totalRuns = state.summary.totalRuns,
         totalPets = state.summary.totalPets,
@@ -2698,6 +3583,7 @@ function M.get_catalog_tsv(view_mode, filter_kw)
         if view_mode == 0 then ok = (not item.isDone and item.idleCount > 0)
         elseif view_mode == 1 then ok = (not item.isDone and item.idleCount == 0)
         elseif view_mode == 2 then ok = item.isDone
+        elseif view_mode == 4 then ok = (not item.isDone and item.noHouse == true)
         end
         if ok and filter_kw ~= "" then
             local nm = lower_str(item.name)
@@ -2707,9 +3593,21 @@ function M.get_catalog_tsv(view_mode, filter_kw)
             end
         end
         if ok then
-            lines[#lines + 1] = string.format("%s\t%d\t%d/%d\t%d\t%d\t%d",
+            local acq = "-"
+            if item.noHouse then
+                if item.giftOnly then acq = "gift"
+                elseif item.specialBoss then acq = "special_boss"
+                elseif item.periodicBoss then acq = "periodic_boss"
+                elseif item.acq == "evo" or item.acq == "evo+egg" then acq = "evo"
+                elseif item.worldCapture then acq = item.eggSource and "world_capture_egg" or "world_capture"
+                elseif item.hatchOnly then acq = "hatch_only"
+                elseif item.eggCount > 0 then acq = "egg"
+                else acq = "no_path" end
+            end
+            local no_path = (item.noHouse and not item.isDone and item.worldCapture and not item.giftOnly and not item.specialBoss and not item.periodicBoss) and 1 or 0
+            lines[#lines + 1] = string.format("%s\t%d\t%d/%d\t%d\t%d\t%d\t%s\t%d",
                 safe_str(item.name), item.petId, item.count, item.target,
-                item.remaining, item.idleCount, item.workingCount)
+                item.remaining, item.idleCount, item.workingCount, acq, no_path)
             if #lines >= 300 then break end
         end
     end
