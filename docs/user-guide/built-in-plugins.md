@@ -57,6 +57,7 @@
 | 装备助手（Equip Helper） | `sakuya.equip-helper` | Sakuya | 按规则批量锁定饰品与灵子，二次确认后熔炼或分解其余物品；支持绿装批量强化、存钱罐熔炼，以及随身做绿装的一键防溢出（可后台自动） |
 | 抽卡记录（Gacha Tracker） | `sakuya.gacha-tracker` | Sakuya | 抽卡历史、保底计数、出率与歪卡统计，自动补记与 JSON/CSV 导出 |
 | 全图灭绝计划（Global Extermination） | `yandifei.global-extermination` | yandifei | 两张大地图奇波刷新组巡回，AOI 加载窗口清场，特殊奇波不杀，首领默认关闭，路线可选全图或蝴蝶/蝙蝠 |
+| 蝴蝶/蝙蝠灭杀计划（Butterfly/Bat Extermination Plan） | `research.butterfly-loop` | yandifei | 遍历蝴蝶与蝙蝠固定刷新点，传送到点清理已加载普通奇波，特殊奇波不杀 |
 | 地图标记（Map Markers） | `carolbicsi.map-markers` | CarolBicsi | 探索点、奇波蛋和每日宝箱筛选、传送与交互 |
 | 探索雷达（Radar） | `carolbicsi.radar` | CarolBicsi | 小地图、探索目标、观察名单、本地快照与 `.capture` 录像回放 |
 | 探索工具（Exploration Tools） | `cabbird.exploration-tools` | Cabbird / sunxiaoshou / Sakuya / CarolBicsi | 探索进度与分类明细、自动探索、传送点解锁和小地图指引 |
@@ -149,6 +150,7 @@
 | 奇波技能图鉴自动机 | `config-kibo-skill-auto-settings.json` |
 | 全图灭绝计划（Global Extermination） | `config-global-extermination-settings.json` |
 | 一键送礼（Auto Gift） | `config-auto-gift-settings.json` |
+| 蝴蝶/蝙蝠灭杀计划（Butterfly/Bat Extermination Plan） | `config-butterfly-loop-settings.json` |
 
 下列各节列出的设置在加载插件时恢复，编辑后由后台 Worker 保存，停止时补存尚未落盘的改动。
 旧格式不自动迁移；与当前配置格式不符时使用默认值，修改后按新格式保存。
@@ -1016,6 +1018,14 @@ v0.2.0 提供 9 套内建方案，按角色定弦（0～6 弦）调整连段。�
 窗口提供开始/停止、路线与地图选择、普通/小首领/首领/每周首领开关、AOI 加载倍率、灭杀轮间隔、单目标段数、刷新等待与重扫间隔。停止或卸载时释放 Hook、恢复 AOI 倍率/区域与角色位置，并停止光环。
 
 保存项：路线与地图、四类目标开关、AOI 加载倍率、灭杀轮间隔、单目标段数、刷新等待、重扫间隔等，配置文件为 `config-global-extermination-settings.json`。
+
+## 蝴蝶/蝙蝠灭杀计划（Butterfly/Bat Extermination Plan）
+
+遍历场景 100 中所有小浮蝶/浮蝶/幻蝶/小夜蝠/夜蝠/影蝠的固定刷新点，逐个传送到点，用游戏自身伤害管线清理落地后已加载的普通奇波；特殊物种（500220 星云伊欧、500313 绒心布里尼）与闪光/异色/星彩变体在进入伤害管线前排除。点位按场景和 x/z 10 米聚类去重为 21 个传送点，全部冷却后按重扫间隔继续扫描。
+
+窗口提供开始/停止、阶段与点位进度、击杀数、上次扫描实体与目标数、下次重扫倒计时；设置包括范围内所有普通奇波、重新扫描间隔、刷新等待、攻击轮间隔和单目标段数。停止或卸载时停止光环并释放玩家位置保持。
+
+保存项：范围内所有普通奇波、重新扫描间隔、刷新等待、攻击轮间隔、单目标段数，配置文件为 `config-butterfly-loop-settings.json`。
 
 ## 旧插件限制
 
