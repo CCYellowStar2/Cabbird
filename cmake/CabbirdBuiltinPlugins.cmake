@@ -299,6 +299,11 @@ cabbird_add_plugin(SpecialKiboMarkers
     MANIFEST plugins/SpecialKiboMarkers/manifest.json
     PACKAGE_NAME SpecialKiboMarkers)
 target_link_libraries(SpecialKiboMarkers PRIVATE nlohmann_json::nlohmann_json)
+target_sources(SpecialKiboMarkers PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/plugins/RouteCapture/common/src/managed.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/plugins/RouteCapture/common/src/teleport.cpp")
+target_include_directories(SpecialKiboMarkers PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/plugins/RouteCapture/common/include")
 
 cabbird_add_plugin(SpecialKiboDaily
     SOURCES plugins/SpecialKiboDaily/plugin.cpp

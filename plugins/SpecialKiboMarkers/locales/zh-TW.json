@@ -35,6 +35,15 @@
     "log.scan-partial": "地圖 {0}：已掃描 {1} 個區域，{2} 個點缺少座標",
     "error.no-points": "目前地圖沒有可用的出生點座標",
     "error.report-timeout": "8 秒內未捕獲目前角色的位置回報（CSProtoStateUpdate）",
-    "error.control": "角色控制超過 8 秒未恢復，掃描已停止"
+    "error.control": "角色控制超過 8 秒未恢復，掃描已停止",
+    "hint.map-sync": "在大世界掃描完成後，大地圖會同步顯示這些特殊奇波標記",
+    "option.map-teleport": "大地圖點擊傳送（Alt + 左鍵）",
+    "log.map-teleport-start": "大地圖傳送：前往 ({0}, {1}, {2})",
+    "log.map-teleport-complete": "大地圖傳送：已抵達",
+    "log.map-teleport-failed": "大地圖傳送失敗：{0}",
+    "error.save-map-teleport": "無法儲存大地圖傳送設定，請重試",
+    "log.map-overlay-node-limit": "特殊奇波標記：大地圖節點數 {0} 超過上限 {1}，已截斷",
+    "log.map-overlay-hud-limit": "特殊奇波標記：HUD 後備目標數 {0} 超過上限 {1}，已截斷",
+    "log.map-overlay-copy-failed": "特殊奇波標記：HUD 後備列表複製失敗（{0}），已略過"
   }
 }

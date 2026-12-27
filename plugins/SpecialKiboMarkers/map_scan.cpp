@@ -448,9 +448,11 @@ struct MapScan::Impl {
         active.store(this, std::memory_order_release);
         const CabbirdHookRequestV1 request{sizeof(request), CABBIRD_HOOK_V1_FUNCTION, sendAddress,
             reinterpret_cast<void*>(&Send), StringView("special-kibo.map-scan")};
-        if (!Succeeded(hooks->create(hooks->user, &request, &original, &hook))) {
+        if (const auto hs = hooks->create(hooks->user, &request, &original, &hook); !Succeeded(hs)) {
             active.store(nullptr, std::memory_order_release);
-            throw std::runtime_error("cabbird.interop.hook.create");
+            std::string detail = "cabbird.interop.hook.create code=" + std::to_string(hs.code);
+            if (hs.message.data && hs.message.size) detail += " " + std::string(hs.message.data, hs.message.size);
+            throw std::runtime_error(detail);
         }
         LogSummary(false);
         collecting = false;
