@@ -4,7 +4,7 @@
   "name": "Special Appearance & Opacity",
   "author": "Lazarites",
   "license": "AGPL-3.0-only",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Exclusive dorm appearances, per-part opacity, and equipped store costume visibility controls.",
   "entry": "plugin.dll",
   "api": {

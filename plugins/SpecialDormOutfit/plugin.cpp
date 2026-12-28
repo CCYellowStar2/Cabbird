@@ -6,6 +6,7 @@
 #include "ownership_support.hpp"
 #include "mesh_partitions.hpp"
 #include "opacity_support.hpp"
+#include "split_opacity.hpp"
 #include "skin_tone_support.hpp"
 #include <atomic>
 #include <filesystem>
@@ -22,9 +23,9 @@ using cabbird::plugins::native::Object;using cabbird::sdk::Ok;using cabbird::sdk
 constexpr bool kOwnershipLock=true;
 constexpr bool kEquippedCostumeOnly=true;
 constexpr auto kWorld="Lens.Gameplay.Modules.Azur.AzurWorld";constexpr auto kTable="Azur.Gameplay.Table.";
-struct LookSettings{bool enabled{},skinTone{true},shoes{true},kimono{true};std::array<float,5> opacity{100,100,100,100,100};};
-void to_json(Json& j,const LookSettings& v){j=Json{{"enabled",v.enabled},{"skinTone",v.skinTone},{"shoes",v.shoes},{"kimono",v.kimono},{"opacity",v.opacity}};}
-void from_json(const Json& j,LookSettings& v){v=LookSettings{};v.enabled=j.value("enabled",false);v.skinTone=j.value("skinTone",true);v.shoes=j.value("shoes",true);v.kimono=j.value("kimono",true);if(j.contains("opacity")){const auto& a=j.at("opacity");for(std::size_t i=0;i<std::min(a.size(),v.opacity.size());++i)v.opacity[i]=a.at(i).get<float>();}}
+struct LookSettings{bool enabled{},skinTone{true},shoes{true},kimono{true},garmentVisible{true},bowVisible{true};std::array<float,5> opacity{100,100,100,100,100};};
+void to_json(Json& j,const LookSettings& v){j=Json{{"enabled",v.enabled},{"skinTone",v.skinTone},{"shoes",v.shoes},{"kimono",v.kimono},{"garmentVisible",v.garmentVisible},{"bowVisible",v.bowVisible},{"opacity",v.opacity}};}
+void from_json(const Json& j,LookSettings& v){v=LookSettings{};v.enabled=j.value("enabled",false);v.skinTone=j.value("skinTone",true);v.shoes=j.value("shoes",true);const bool legacyKimono=j.value("kimono",true);v.kimono=legacyKimono;v.garmentVisible=j.value("garmentVisible",legacyKimono);v.bowVisible=j.value("bowVisible",legacyKimono);if(j.contains("opacity")){const auto& a=j.at("opacity");for(std::size_t i=0;i<std::min(a.size(),v.opacity.size());++i)v.opacity[i]=a.at(i).get<float>();}}
 struct Settings{bool enabled{true},interfaceModels{true},inertiaEnabled{true};std::map<std::string,LookSettings> looks;};
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Settings,enabled,interfaceModels,inertiaEnabled,looks)
 struct Outfit{std::string key,characterKey,character,outfitKey,outfit;int hero{},unit{};std::vector<int> groups;bool native{},allowSameUnit{},skinControl{true};int item{};bool generalFree{};};
@@ -35,20 +36,20 @@ struct DormLook{std::string key,character;int hero{},unit{},item{};std::size_t o
 struct DormCatalog{std::vector<DormLook> looks;};
 struct UiLabels {
  std::array<std::string,2> section;
- std::string enabled,tone,shoes,kimono;
+ std::string enabled,tone,shoes,kimono,garmentVisible,bowVisible;
  std::array<std::string,5> opacity;
 };
 struct UiEdits {Settings requested,activated;std::uint64_t revision{},applyRevision{};};
 struct UiStatus {std::array<char,4096> error{},detail{};};
 struct Context{
  explicit Context(const CabbirdHostApiV1* host):text(host){}Localizer text;ConfigStore config;
- std::vector<Outfit> outfits;special_dorm::DisplayRetarget retarget;special_dorm::MeshPartitions partitions;special_dorm::OpacitySupport opacity;
+ std::vector<Outfit> outfits;special_dorm::DisplayRetarget retarget;special_dorm::MeshPartitions partitions;special_dorm::OpacitySupport opacity;special_dorm::SplitOpacitySupport splitOpacity;
  std::map<int,std::unique_ptr<special_dorm::SkinToneSupport>> skins;std::map<int,std::unique_ptr<ProfileJob>> profiles;native::Cache metadata;
  std::map<int,special_dorm::ManagedRef> equippedDisplays;int storeClothingIdCache{};
  special_dorm::OwnershipSupport ownership;std::vector<DormLook> dormLooks;special_dorm::UiMailbox<DormCatalog> catalog;Clock::time_point nextCatalog{},nextRegion{};std::size_t storeOwnership{};
  special_dorm::ManagedRef localPlayer;std::vector<InterfaceSource> interfaces;Clock::time_point nextInterfaceScan{};const CabbirdSchedulerServiceV1* scheduler{};
  const CabbirdCoreServiceV1* core{};const CabbirdIl2CppServiceV2* il2cpp{};const CabbirdUnityPlayerServiceV1* player{};const CabbirdWindowServiceV1* windows{};const CabbirdGameLifecycleServiceV1* lifecycle{};
- CabbirdGenerationHandleV1 window{},cleanup{};std::atomic_bool running{},armed{},dirty{},rebuild{},appearanceDirty{};bool appliedOnce{},storeVisibilityPending{},storeVisibilityEligible{},migratedSettings{};special_dorm::RegionReload region;
+ CabbirdGenerationHandleV1 window{},cleanup{};std::atomic_bool running{},armed{},dirty{},rebuild{},appearanceDirty{};bool appliedOnce{},migratedSettings{};special_dorm::RegionReload region;
  // settings / labels / expansion belong to Render; requested / applied belong to Game.
  Settings settings,requested,applied;
  std::vector<UiLabels> labels;std::set<std::string> expanded;
@@ -272,7 +273,7 @@ void PublishStatus(Context& c){
  copy(next.error,c.error);copy(next.detail,c.detail);c.status.Publish();
 }
 void Fail(Context& c,const std::string& message){if(c.error==message)return;c.error=message;PublishStatus(c);Log(c,CABBIRD_CORE_LOG_LEVEL_V1_WARNING,message);}
-void Snapshot(Context& c){std::string detail=c.retarget.error;if(!c.partitions.error.empty())detail+="\n"+c.partitions.error;if(!c.opacity.error.empty())detail+="\n"+c.opacity.error;for(const auto& [unit,skin]:c.skins)if(!skin->error.empty())detail+="\n"+std::to_string(unit)+": "+skin->error;if(c.detail!=detail){c.detail=detail;PublishStatus(c);if(!detail.empty())Log(c,CABBIRD_CORE_LOG_LEVEL_V1_WARNING,detail);}}
+void Snapshot(Context& c){std::string detail=c.retarget.error;if(!c.partitions.error.empty())detail+="\n"+c.partitions.error;if(!c.opacity.error.empty())detail+="\n"+c.opacity.error;if(!c.splitOpacity.error.empty())detail+="\n"+c.splitOpacity.error;for(const auto& [unit,skin]:c.skins)if(!skin->error.empty())detail+="\n"+std::to_string(unit)+": "+skin->error;if(c.detail!=detail){c.detail=detail;PublishStatus(c);if(!detail.empty())Log(c,CABBIRD_CORE_LOG_LEVEL_V1_WARNING,detail);}}
 void ConsumeEdits(Context& c){
  if(!c.edits.Receive())return;
  const auto& edit=c.edits.Read();
@@ -285,14 +286,14 @@ void ConsumeEdits(Context& c){
   c.appliedOnce=true;c.armed.store(true);c.rebuild.store(true);c.dirty.store(true);
  }
  // Appearance edits remain live; a selection changed after Apply waits for the next click.
- for(const auto& [key,look]:c.requested.looks){c.applied.looks[key].opacity=look.opacity;c.applied.looks[key].skinTone=look.skinTone;c.applied.looks[key].kimono=look.kimono;if(c.applied.looks[key].shoes!=look.shoes){c.applied.looks[key].shoes=look.shoes;c.dirty.store(true);}}
+ for(const auto& [key,look]:c.requested.looks){c.applied.looks[key].opacity=look.opacity;c.applied.looks[key].skinTone=look.skinTone;c.applied.looks[key].kimono=look.kimono;c.applied.looks[key].garmentVisible=look.garmentVisible;c.applied.looks[key].bowVisible=look.bowVisible;if(c.applied.looks[key].shoes!=look.shoes){c.applied.looks[key].shoes=look.shoes;c.dirty.store(true);}}
  c.appearanceDirty.store(true);
 }
-void ClearAppearance(Context& c,special_dorm::Runtime& r){special_dorm::CleanupBatch cleanup;for(auto& [unit,skin]:c.skins)cleanup.Step([&]{skin->Clear(r);});cleanup.Step([&]{c.opacity.Clear(r);});cleanup.Step([&]{c.partitions.Clear(r);});cleanup.Finish();}
+void ClearAppearance(Context& c,special_dorm::Runtime& r){special_dorm::CleanupBatch cleanup;for(auto& [unit,skin]:c.skins)cleanup.Step([&]{skin->Clear(r);});cleanup.Step([&]{c.splitOpacity.Clear(r);});cleanup.Step([&]{c.opacity.Clear(r);});cleanup.Step([&]{c.partitions.Clear(r);});cleanup.Finish();}
 void ApplyAppearance(Context& c,special_dorm::Runtime& r,const Settings& settings){
- try{auto displays=c.retarget.Displays(r);auto paid=settings.looks.find("chiyo-crimson");if(settings.enabled&&paid!=settings.looks.end()&&paid->second.enabled&&Allowed(c,"chiyo-crimson"))for(auto& [slot,ref]:c.equippedDisplays)if(auto* avatar=ref.Get(r);special_dorm::Alive(r,avatar))displays.emplace(slot,std::make_pair(avatar,104045));c.partitions.Update(r,displays,[&]{c.opacity.Clear(r);});std::map<int,std::array<float,5>> levels;
- for(const auto& outfit:c.outfits){auto it=settings.looks.find(outfit.key);if(it==settings.looks.end())continue;auto appearance=it->second.opacity;if(outfit.key=="chiyo-crimson")appearance[1]=it->second.kimono?100.f:0.f;if(outfit.key=="chiyo")appearance[2]=appearance[3];if(outfit.native){appearance[0]=it->second.shoes?100.f:0.f;appearance[4]=it->second.shoes?appearance[3]:0.f;}levels[outfit.unit]=appearance;auto skin=c.skins.find(outfit.unit);if(skin!=c.skins.end()){auto toneLevels=appearance;if(outfit.native){toneLevels.fill(0);toneLevels[1]=it->second.shoes?0.f:appearance[3];}skin->second->Update(r,displays,it->second.skinTone,toneLevels);}}
- c.opacity.Update(r,displays,levels);
+ try{auto displays=c.retarget.Displays(r);auto paid=settings.looks.find("chiyo-crimson");const bool layeredOpacity=settings.enabled&&paid!=settings.looks.end()&&paid->second.enabled&&Allowed(c,"chiyo-crimson");if(layeredOpacity)for(auto& [slot,ref]:c.equippedDisplays)if(auto* avatar=ref.Get(r);special_dorm::Alive(r,avatar))displays.emplace(slot,std::make_pair(avatar,104045));c.partitions.Update(r,displays,[&]{c.opacity.Clear(r);});std::map<int,std::array<float,5>> levels;
+ for(const auto& outfit:c.outfits){auto it=settings.looks.find(outfit.key);if(it==settings.looks.end())continue;auto appearance=it->second.opacity;if(outfit.key=="chiyo-crimson")appearance[1]=100.f;if(outfit.key=="chiyo")appearance[2]=appearance[3];if(outfit.native){appearance[0]=it->second.shoes?100.f:0.f;appearance[4]=it->second.shoes?appearance[3]:0.f;}levels[outfit.unit]=appearance;auto skin=c.skins.find(outfit.unit);if(skin!=c.skins.end()){auto toneLevels=appearance;if(outfit.native){toneLevels.fill(0);toneLevels[1]=it->second.shoes?0.f:appearance[3];}skin->second->Update(r,displays,it->second.skinTone,toneLevels);}}
+ if(layeredOpacity){c.opacity.Update(r,displays,levels,true);c.splitOpacity.Update(r,displays,true,paid->second.garmentVisible?100.f:0.f,paid->second.bowVisible?100.f:0.f);}else{c.splitOpacity.Clear(r);c.opacity.Update(r,displays,levels,false);}
  }catch(...){auto failure=std::current_exception();special_dorm::CleanupBatch cleanup;cleanup.Step([&]{ClearAppearance(c,r);});cleanup.Step([&]{c.retarget.Clear(r);});try{cleanup.Finish();}catch(...){Log(c,CABBIRD_CORE_LOG_LEVEL_V1_WARNING,"Appearance rollback requires cleanup retry");}c.armed.store(false);std::rethrow_exception(failure);}
 }
 // Worker owns parsing; a release/acquire phase publishes only compact C++ data.
@@ -315,7 +316,7 @@ bool EnsureProfiles(Context& c){bool ready=true;if(!c.applied.enabled)return tru
  return ready;
 }
 void DropInactiveProfiles(Context& c){
- if(c.retarget.Count()||c.partitions.Count()||c.opacity.Count())return;for(const auto& [id,skin]:c.skins)if(skin->Count())return;
+ if(c.retarget.Count()||c.partitions.Count()||c.opacity.Count()||c.splitOpacity.Count())return;for(const auto& [id,skin]:c.skins)if(skin->Count())return;
  c.retarget.garmentProfiles.clear();c.partitions.profiles.clear();c.skins.clear();
  for(auto& [id,ptr]:c.profiles){auto& job=*ptr;int phase=job.phase.load(std::memory_order_acquire);if(phase==2||phase==4){job.garmentData={};job.partitionData={};job.skinData={};job.phase.store(0,std::memory_order_release);}}
  c.interfaces.clear();c.nextInterfaceScan={};
@@ -335,19 +336,11 @@ CabbirdStatusV1 CABBIRD_CALL RegionWork(void* raw,const CabbirdIl2CppApiV2* api)
  }
  return Ok();}catch(const std::exception& e){Fail(c,e.what());return Status(CABBIRD_STATUS_V1_UNAVAILABLE);}catch(...){return Status(CABBIRD_STATUS_V1_FAILED);}
 }
-bool StoreHiddenRequested(const Context& c){
- auto it=c.applied.looks.find("chiyo-crimson");return c.applied.enabled&&it!=c.applied.looks.end()&&it->second.enabled&&!it->second.kimono&&Allowed(c,"chiyo-crimson");
-}
-CabbirdStatusV1 CABBIRD_CALL StoreVisibilityWork(void* raw,const CabbirdIl2CppApiV2* api)noexcept{
- auto& c=*static_cast<Context*>(raw);try{native::Require(api,"Store visibility runtime unavailable");special_dorm::Runtime r(*api,&c.metadata,c.il2cpp);
- c.storeVisibilityPending=!c.opacity.KeepStoreHidden(r,c.equippedDisplays);return Ok();
- }catch(const std::exception& e){c.storeVisibilityPending=true;Fail(c,e.what());return Status(CABBIRD_STATUS_V1_UNAVAILABLE);}catch(...){c.storeVisibilityPending=true;return Status(CABBIRD_STATUS_V1_FAILED);}
-}
 CabbirdStatusV1 CABBIRD_CALL Work(void* raw,const CabbirdIl2CppApiV2* api)noexcept{auto& c=*static_cast<Context*>(raw);try{
  native::Require(api,"Game runtime unavailable");special_dorm::Runtime r(*api,&c.metadata,c.il2cpp);const auto& settings=c.applied;
  const bool explicitRebuild=c.rebuild.load();
  if(explicitRebuild){special_dorm::CleanupBatch cleanup;cleanup.Step([&]{ClearAppearance(c,r);});cleanup.Step([&]{c.retarget.Clear(r);});cleanup.Finish();c.interfaces.clear();c.nextInterfaceScan={};c.equippedDisplays.clear();c.rebuild.store(false);}
- auto rows=ReadSelected(r,c,settings);c.storeVisibilityEligible=std::any_of(rows.begin(),rows.end(),[](const auto& row){return row.dormUnit==104045;});auto wanted=FindSources(r,c,settings,rows,c.retarget.OwnedAvatars(r));std::map<int,special_dorm::ManagedRef> equipped;int directSlot=std::numeric_limits<int>::min();
+ auto rows=ReadSelected(r,c,settings);auto wanted=FindSources(r,c,settings,rows,c.retarget.OwnedAvatars(r));std::map<int,special_dorm::ManagedRef> equipped;int directSlot=std::numeric_limits<int>::min();
  // Existing paid models remain owned and animated by the game. Never duplicate
  // them, including when another local wardrobe plugin selected this costume.
  std::erase_if(wanted,[&](const auto& spec){if(spec.unit!=104045)return false;equipped.emplace(directSlot++,special_dorm::ManagedRef(r,spec.source));return true;});
@@ -366,15 +359,11 @@ void CABBIRD_CALL Update(void* raw,double)noexcept{auto& c=*static_cast<Context*
   static_cast<void>(c.il2cpp->with_runtime_v2(c.il2cpp->user,RegionWork,&c));
  }
  if(!c.armed.load())return;
- if(!selected&&!c.rebuild.load()&&!c.retarget.Count()&&c.equippedDisplays.empty()&&!c.partitions.Count()&&!c.opacity.Count()){c.appearanceDirty.store(false);DropInactiveProfiles(c);return;}
+ if(!selected&&!c.rebuild.load()&&!c.retarget.Count()&&c.equippedDisplays.empty()&&!c.partitions.Count()&&!c.opacity.Count()&&!c.splitOpacity.Count()){c.appearanceDirty.store(false);DropInactiveProfiles(c);return;}
  if(!PlayerValid(player)&&!c.applied.interfaceModels)return;
  if(!EnsureProfiles(c))return;
- if(StoreHiddenRequested(c)&&c.storeVisibilityEligible){
-  static_cast<void>(c.il2cpp->with_runtime_v2(c.il2cpp->user,StoreVisibilityWork,&c));
-  if(c.storeVisibilityPending)c.next=std::min(c.next,Clock::now()+std::chrono::milliseconds(100));
- }else c.storeVisibilityPending=false;
  if(c.appearanceDirty.exchange(false)&&!(c.rebuild.load()&&c.dirty.load())&&(c.retarget.Count()||!c.equippedDisplays.empty()))static_cast<void>(c.il2cpp->with_runtime_v2(c.il2cpp->user,AppearanceWork,&c));
- auto now=Clock::now();if(!c.dirty.exchange(false)&&!c.retarget.BindingDirty()&&now<c.next)return;c.next=now+std::chrono::milliseconds((c.retarget.Pending()||c.storeVisibilityPending)?100:1500);
+ auto now=Clock::now();if(!c.dirty.exchange(false)&&!c.retarget.BindingDirty()&&now<c.next)return;c.next=now+std::chrono::milliseconds(c.retarget.Pending()?100:1500);
  static_cast<void>(c.il2cpp->with_runtime_v2(c.il2cpp->user,Work,&c));
  }catch(const std::exception& e){Fail(c,e.what());}catch(...){}}
 void SectionInset(const CabbirdUiServiceV1* ui,float x){
@@ -419,7 +408,7 @@ void CABBIRD_CALL Draw(void* raw,const CabbirdUiServiceV1* ui)noexcept{auto& c=*
   auto& selected=settings.looks[key];int enabled=selected.enabled;auto enabledLabel=labels?labels->enabled:c.text.Text("outfit.enabled","Apply this outfit")+"###enabled-"+key;SectionInset(ui,32.f);
   if(ui->checkbox(ui->user,StringView(enabledLabel),&enabled)){selected.enabled=enabled!=0;changed=true;if(selected.enabled){for(const auto& other:catalog)if(other.hero==hero&&other.key!=key)settings.looks[other.key].enabled=false;if(hero==104001&&key!="chiyo-crimson")settings.looks["chiyo-crimson"].enabled=false;}}
   if(!labels)return;const auto& outfit=*tuned;
-  if(store){int kimono=selected.kimono;SectionInset(ui,32.f);if(ui->checkbox(ui->user,StringView(labels->kimono),&kimono)){selected.kimono=kimono!=0;changed=true;}}
+  if(store){if(outfit.key=="chiyo-crimson"){int garment=selected.garmentVisible;SectionInset(ui,32.f);if(ui->checkbox(ui->user,StringView(labels->garmentVisible),&garment)){selected.garmentVisible=garment!=0;changed=true;}int bow=selected.bowVisible;SectionInset(ui,32.f);if(ui->checkbox(ui->user,StringView(labels->bowVisible),&bow)){selected.bowVisible=bow!=0;changed=true;}}else{int kimono=selected.kimono;SectionInset(ui,32.f);if(ui->checkbox(ui->user,StringView(labels->kimono),&kimono)){selected.kimono=kimono!=0;changed=true;}}}
   for(int group:outfit.groups){float value=selected.opacity[group];SectionInset(ui,32.f);if(ui->slider_float(ui->user,StringView(labels->opacity[group]),&value,0,100)){selected.opacity[group]=std::clamp(value,0.f,100.f);changed=true;}}
   if(outfit.native){int shoes=selected.shoes;SectionInset(ui,32.f);if(ui->checkbox(ui->user,StringView(labels->shoes),&shoes)){selected.shoes=shoes!=0;changed=true;}}
   if(outfit.skinControl){int tone=selected.skinTone;SectionInset(ui,32.f);if(ui->checkbox(ui->user,StringView(labels->tone),&tone)){selected.skinTone=tone!=0;changed=true;}}
@@ -449,14 +438,14 @@ void PrepareUi(Context& c){
   ui.enabled=c.text.Text("outfit.enabled","Apply this outfit")+"###enabled-"+outfit.key;
   ui.shoes=c.text.Text("option.shoes","Show native shoes")+"###shoes-"+outfit.key;
   ui.tone=c.text.Text("outfit.skin","Local skin tone override")+"###skin-"+outfit.key;
-  for(int group:outfit.groups)ui.opacity[group]=(outfit.key=="chiyo"&&group==3?c.text.Text("opacity.pantyhose","Pantyhose opacity"):outfit.native&&group==2?c.text.Text("opacity.skirt","Skirt opacity"):outfit.key=="chiyo-crimson"?c.text.Text("opacity.kimono","Kimono and back bows opacity"):c.text.Text(keys[group],labels[group]))+"###opacity-"+outfit.key+"-"+std::to_string(group);
-  ui.kimono=c.text.Text("option.kimono","Show kimono and back bows")+"###kimono-"+outfit.key;
+  for(int group:outfit.groups)ui.opacity[group]=(outfit.key=="chiyo"&&group==3?c.text.Text("opacity.pantyhose","Pantyhose opacity"):outfit.native&&group==2?c.text.Text("opacity.skirt","Skirt opacity"):outfit.key=="chiyo-crimson"?c.text.Text("opacity.kimono","Kimono opacity"):c.text.Text(keys[group],labels[group]))+"###opacity-"+outfit.key+"-"+std::to_string(group);
+  ui.kimono=c.text.Text("option.kimono","Show kimono and back bows")+"###kimono-"+outfit.key;if(outfit.key=="chiyo-crimson"){ui.garmentVisible=c.text.Text("option.garment_visible","Show kimono body, sleeves and skirt")+"###garment-visible-"+outfit.key;ui.bowVisible=c.text.Text("option.bow_visible","Show bows and floral ornaments")+"###bow-visible-"+outfit.key;}
   c.labels.push_back(std::move(ui));
  }
  c.requested=c.settings;
 }
 CabbirdStatusV1 CABBIRD_CALL CleanupRuntime(void* raw,const CabbirdIl2CppApiV2* api)noexcept{auto& c=*static_cast<Context*>(raw);try{native::Require(api,"Cleanup runtime unavailable");special_dorm::Runtime r(*api,&c.metadata,c.il2cpp);special_dorm::CleanupBatch cleanup;cleanup.Step([&]{ClearAppearance(c,r);});cleanup.Step([&]{c.retarget.Shutdown(r);});cleanup.Step([&]{c.ownership.Clear(r);});cleanup.Finish();c.equippedDisplays.clear();return Ok();}catch(...){return Status(CABBIRD_STATUS_V1_FAILED);}}
-CabbirdStatusV1 CABBIRD_CALL Cleanup(void* raw)noexcept{auto& c=*static_cast<Context*>(raw);bool skins=false;for(const auto& [id,skin]:c.skins)skins|=skin->Count()!=0;if(!c.retarget.RequiresCleanup()&&!c.partitions.Count()&&!c.opacity.Count()&&!skins&&!c.ownership.RequiresCleanup())return Ok();return c.il2cpp->with_runtime_v2(c.il2cpp->user,CleanupRuntime,&c);}
+CabbirdStatusV1 CABBIRD_CALL Cleanup(void* raw)noexcept{auto& c=*static_cast<Context*>(raw);bool skins=false;for(const auto& [id,skin]:c.skins)skins|=skin->Count()!=0;if(!c.retarget.RequiresCleanup()&&!c.partitions.Count()&&!c.opacity.Count()&&!c.splitOpacity.Count()&&!skins&&!c.ownership.RequiresCleanup())return Ok();return c.il2cpp->with_runtime_v2(c.il2cpp->user,CleanupRuntime,&c);}
 CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host,void** output)noexcept{if(!host||!output)return Status(CABBIRD_STATUS_V1_INVALID_ARGUMENT);*output=nullptr;try{
  auto c=std::make_unique<Context>(host);c->core=Query<CabbirdCoreServiceV1>(host,CABBIRD_CORE_SERVICE_V1_ID);auto invocation=cabbird::sdk::Host(host).Query<CabbirdIl2CppServiceV2>(CABBIRD_IL2CPP_SERVICE_V2_ID,2);c->il2cpp=invocation&&invocation.get()->struct_size>=sizeof(CabbirdIl2CppServiceV2)?invocation.get():nullptr;c->player=Query<CabbirdUnityPlayerServiceV1>(host,CABBIRD_UNITY_PLAYER_SERVICE_V1_ID);c->windows=Query<CabbirdWindowServiceV1>(host,CABBIRD_WINDOW_SERVICE_V1_ID);c->lifecycle=Query<CabbirdGameLifecycleServiceV1>(host,CABBIRD_GAME_LIFECYCLE_SERVICE_V1_ID);auto* hooks=Query<CabbirdUnityMethodHookServiceV1>(host,CABBIRD_UNITY_METHOD_HOOK_SERVICE_V1_ID);
  if(!c->core||!c->core->log||!c->core->plugin_directory||!c->il2cpp||!c->il2cpp->with_runtime_v2||!c->il2cpp->release_handles||!c->player||!c->player->snapshot||!c->windows||!c->windows->register_window||!c->windows->release_window||!c->windows->begin||!c->windows->end||!c->lifecycle||!c->lifecycle->register_stop_cleanup||!c->lifecycle->unregister_stop_cleanup||!hooks||!hooks->create||!hooks->refresh||!hooks->release||!hooks->begin_callback||!hooks->end_callback||!hooks->with_runtime)return Status(CABBIRD_STATUS_V1_UNAVAILABLE);
@@ -465,7 +454,7 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host,void** output)noe
   auto* mine=context->localPlayer.Get(r);if(mine){auto* mount=r.Ref(mine,"mountData");auto* rider=mount?Call(r,mount,"GetRiderEntity","Lens.Gameplay.Modules.BigWorld.EntityHandle"):nullptr;
    for(auto* handle:std::array<Object*,2>{rider,Call(r,mine,"GetHeroEntity","Lens.Gameplay.Modules.BigWorld.EntityHandle")}){auto* entity=handle?Call(r,handle,"get_entity","Lens.Gameplay.Modules.BigWorld.Entity"):nullptr;auto* data=entity?r.Ref(entity,"data"):nullptr;if(data)return static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(data));}
   }const auto player=ReadPlayer(context->player);return PlayerValid(player)?player.entity_id:std::uint64_t{0};
- };c->retarget.beforeRelease=[context](special_dorm::Runtime& r){ClearAppearance(*context,r);};c->retarget.log=logger;
+ };c->retarget.beforeRelease=[context](special_dorm::Runtime& r){ClearAppearance(*context,r);};c->retarget.log=logger;c->splitOpacity.log=logger;
  c->ownership.log=logger;c->partitions.log=logger;c->retarget.afterPose=[context](special_dorm::Runtime& r){for(auto& [id,skin]:context->skins)skin->Refresh(r);context->partitions.AfterPose(r);Snapshot(*context);};
  std::size_t size{};auto status=c->core->plugin_directory(c->core->user,nullptr,&size);if(!Succeeded(status)&&status.code!=CABBIRD_STATUS_V1_BUFFER_TOO_SMALL)return status;std::string directory(size,'\0');status=c->core->plugin_directory(c->core->user,directory.data(),&size);if(!Succeeded(status))return status;while(!directory.empty()&&directory.back()=='\0')directory.pop_back();auto assets=std::filesystem::path(std::u8string_view(reinterpret_cast<const char8_t*>(directory.data()),directory.size()))/"assets";
  auto read=[&](const std::string& file){std::ifstream input(assets/file);native::Require(bool(input),"Outfit data unavailable: "+file);return Json::parse(input);};auto roster=read("outfits.json");std::set<std::string> keys;std::set<int> units;
@@ -474,7 +463,7 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host,void** output)noe
   c->opacity.rendererGroups[outfit.unit]=row.at("opacityGroups").get<std::map<std::string,int>>();auto ownership=c->ownership.Register({outfit.hero,outfit.unit,row.value("item",0),outfit.key=="chiyo-crimson",outfit.key});if(outfit.key=="chiyo-crimson")c->storeOwnership=ownership;c->outfits.push_back(std::move(outfit));
  }
  c->retarget.tailProfile=read("tail-motion.json");
- Json lookSchema={{"type","object"},{"properties",{{"enabled",{{"type","boolean"}}},{"skinTone",{{"type","boolean"}}},{"shoes",{{"type","boolean"}}},{"kimono",{{"type","boolean"}}},{"opacity",{{"type","array"},{"minItems",4},{"maxItems",5},{"items",{{"type","number"},{"minimum",0},{"maximum",100}}}}}}}};
+ Json lookSchema={{"type","object"},{"properties",{{"enabled",{{"type","boolean"}}},{"skinTone",{{"type","boolean"}}},{"shoes",{{"type","boolean"}}},{"kimono",{{"type","boolean"}}},{"garmentVisible",{{"type","boolean"}}},{"bowVisible",{{"type","boolean"}}},{"opacity",{{"type","array"},{"minItems",4},{"maxItems",5},{"items",{{"type","number"},{"minimum",0},{"maximum",100}}}}}}}};
  status=c->config.Bind(host,"special-dorm-outfit-settings",ObjectSchema({{"enabled",{{"type","boolean"}}},{"interfaceModels",{{"type","boolean"}}},{"inertiaEnabled",{{"type","boolean"}}},{"looks",{{"type","object"},{"additionalProperties",lookSchema}}}}));if(!Succeeded(status))return status;try{if(auto saved=c->config.Read())c->settings=saved->get<Settings>();}catch(...){}
  c->migratedSettings=special_dorm::MigrateLookKeys(c->settings.looks);
  for(const auto& outfit:c->outfits){auto& look=c->settings.looks[outfit.key];for(int i=0;i<5;++i)look.opacity[i]=std::clamp(look.opacity[i],0.f,100.f);}
@@ -485,4 +474,4 @@ CabbirdStatusV1 CABBIRD_CALL Start(void* raw)noexcept{try{auto& c=*static_cast<C
 CabbirdStatusV1 CABBIRD_CALL Stop(void* raw,std::uint32_t)noexcept{try{auto& c=*static_cast<Context*>(raw);c.running.store(false);if(c.uiRevision!=c.processedRevision&&!c.config.Queue(Json(c.settings)))return Status(CABBIRD_STATUS_V1_FAILED);bool saved=c.config.Stop();if(c.retarget.RequiresCleanup()||c.ownership.RequiresCleanup()||!saved)return Status(CABBIRD_STATUS_V1_FAILED);if(c.cleanup.id){auto status=c.lifecycle->unregister_stop_cleanup(c.lifecycle->user,c.cleanup);if(!Succeeded(status)&&status.code!=CABBIRD_STATUS_V1_NOT_FOUND)return status;c.cleanup={};}if(c.window.id){auto status=c.windows->release_window(c.windows->user,c.window);if(!Succeeded(status)&&status.code!=CABBIRD_STATUS_V1_NOT_FOUND)return status;c.window={};}return Ok();}catch(...){return Status(CABBIRD_STATUS_V1_FAILED);}}
 void CABBIRD_CALL Unload(void* raw)noexcept{try{delete static_cast<Context*>(raw);}catch(...){}}
 }
-CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPluginDescriptorV1* descriptor)noexcept{if(!descriptor||descriptor->struct_size<sizeof(*descriptor)||descriptor->api_major!=CABBIRD_PLUGIN_API_V1_MAJOR)return Status(CABBIRD_STATUS_V1_INVALID_ARGUMENT);*descriptor={sizeof(*descriptor),CABBIRD_PLUGIN_API_V1_MAJOR,CABBIRD_PLUGIN_API_V1_MINOR,cabbird::sdk::StringView("cabbird.special-dorm-outfit"),cabbird::sdk::StringView("Special Appearance & Opacity"),cabbird::sdk::StringView("Lazarites"),cabbird::sdk::StringView("1.2.1"),Load,Start,Stop,Unload,Update,Draw};return Ok();}
+CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(CabbirdPluginDescriptorV1* descriptor)noexcept{if(!descriptor||descriptor->struct_size<sizeof(*descriptor)||descriptor->api_major!=CABBIRD_PLUGIN_API_V1_MAJOR)return Status(CABBIRD_STATUS_V1_INVALID_ARGUMENT);*descriptor={sizeof(*descriptor),CABBIRD_PLUGIN_API_V1_MAJOR,CABBIRD_PLUGIN_API_V1_MINOR,cabbird::sdk::StringView("cabbird.special-dorm-outfit"),cabbird::sdk::StringView("Special Appearance & Opacity"),cabbird::sdk::StringView("Lazarites"),cabbird::sdk::StringView("1.2.2"),Load,Start,Stop,Unload,Update,Draw};return Ok();}

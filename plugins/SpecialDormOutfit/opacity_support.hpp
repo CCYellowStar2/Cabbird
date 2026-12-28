@@ -59,14 +59,14 @@ public:
         }
         return ready&&complete;
     }
-    void Update(Runtime& r, const std::map<int, std::pair<Object*, int>>& targets, const std::map<int,std::array<float,5>>& levels) {
+    void Update(Runtime& r, const std::map<int, std::pair<Object*, int>>& targets, const std::map<int,std::array<float,5>>& levels, bool skipPaid = false) {
         if (targets.empty()) { Clear(r); return; }
         struct Wanted{Object* renderer;int mesh;float percent;int orderOffset;bool toggleOnly;Object* rendererData;};std::map<int,Wanted> renderers;
         bool inactive = true;
         for (const auto& [slot, target] : targets) {
             if (!rendererGroups.contains(target.second)||!levels.contains(target.second)||!Alive(r,target.first))continue;
             const auto& groups=rendererGroups.at(target.second);const auto& opacity=levels.at(target.second);
-            if(target.second==104045){
+            if(target.second==104045 && !skipPaid){
                 auto* part=StoreClothingPart(r,target.first);if(!part)continue;
                 for(auto* data:r.Items(r.Ref(part,"renderers"),128)){
                     if(r.View().ReadString(r.Ref(data,"name","System.String")).value_or("")!="mesh_clothtrans")continue;
