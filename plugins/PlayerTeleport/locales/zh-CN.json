@@ -78,6 +78,7 @@
     "tracked.other_map": "该任务在另一张地图上",
     "settings.cross_map": "让游戏带你传送到另一张地图",
     "settings.snap-ground": "贴地传送",
+    "settings.ctrl-map-click": "大地图 Ctrl + 左键传送",
     "settings.close-map": "传送后关闭地图",
     "action.map-cursor": "传送到地图光标",
     "points.name": "点位名称",

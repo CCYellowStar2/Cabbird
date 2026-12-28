@@ -13,7 +13,7 @@
 | 状态条（Status Bar） | `b1ank.status-bar` | b1ank | 玻璃状态条、帧率与 1% Low、时间及 CPU/GPU/内存指标 |
 | 野外奇波蛋（Wild Egg HUD） | `cabbird.egg-hud` | CarolBicsi | 标出当前地图的有效奇波蛋，区分地图记录与现场实物 |
 | 帧率解锁（FPS Unlock） | `uiharu.fps-unlock` | Uiharu | 调整前台帧率，失焦或最小化时可单独限帧 |
-| Player Teleport | `cabbird.player-teleport` | Cabbird | 坐标、地图光标、任务追踪、标记点与自定义点位传送 |
+| Player Teleport | `cabbird.player-teleport` | Cabbird | 坐标、地图光标（可选 Ctrl + 左键）、任务追踪、标记点与自定义点位传送 |
 | FakeUID | `cabbird.fake-uid` | Cabbird | 替换本地 UID 水印文本 |
 | Damage Multiplier（倍攻） | `cabbird.damage-replay` | Cabbird | 仅对本机玩家的伤害倍攻 |
 | 伤害回放（Damage Replay Viewer） | `carolbcsi.damage-stats` | CarolBicsi | 实时观测伤害，导入、恢复和对比战斗档案，查看增益覆盖和官方结算 |
@@ -398,7 +398,8 @@ ABI 不一致、或该入口已被其他插件占用（BetterPose 也钩同一�
 结果经后续帧复测，区分位置保持、被游戏移回、身份失效取消和拒绝，提交请求本身不表示传送成功。
 
 追踪目标页可读取游戏当前追踪物、主线与支线目标，以及手动地图标记；跨地图时可交给游戏原生流程切图。
-地图光标页支持贴地传送与传送后关闭地图。自定义点位可保存当前位置、筛选、删除，并导入导出 `.json` 或 `.tp` 文件；
+地图光标页支持贴地传送与传送后关闭地图。打开「大地图 Ctrl + 左键传送」后，按住 Ctrl 在大地图上单击左键即可传送到光标位置。此选项默认关闭。
+自定义点位可保存当前位置、筛选、删除，并导入导出 `.json` 或 `.tp` 文件；
 文件读写在后台执行，点位所属地图不符时不会直接套用当前场景坐标。
 
 ## FakeUID
