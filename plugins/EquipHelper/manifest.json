@@ -5,7 +5,7 @@
   "description": "Sorts accessories and soul essences by rule. Locks what a lock rule matches and smelts or decomposes what a smelt rule matches, one request at a time after a second confirmation; equipped, locked and protected items are kept. Shows element particles, bulk-enhances white and green accessories to +3 or +5 without spending protected essences, smelts enhanced ones to reclaim particles, and can craft green accessories through quick production to burn particles before they overflow.",
   "author": "Sakuya",
   "license": "AGPL-3.0-only",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "entry": "plugin.dll",
   "api": {
     "major": 1,
@@ -49,6 +49,11 @@
       "minVersion": 1
     },
     {
+      "id": "cabbird.unity.method-hook",
+      "minVersion": 1,
+      "optional": true
+    },
+    {
       "id": "cabbird.unity.il2cpp",
       "minVersion": 2
     }
@@ -58,6 +63,7 @@
     "ui-window",
     "configuration",
     "scheduler",
-    "unity-il2cpp"
+    "unity-il2cpp",
+    "interop-hook"
   ]
 }
