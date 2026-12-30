@@ -44,6 +44,7 @@
 | 奇波放生（Kibo Release） | `cabbird.kibo-release` | Cabbird / Sakuya | 按规则放生、批量锁定或解锁仓库奇波，并导出包裹、家园与奇波数据 |
 | 奇波技能图鉴自动机（Kibo Skill Auto） | `mayuzumi.kibo-skill-auto` | mayuzumi | 读取图鉴主动技能任务与小屋闲置奇波，编排 3 槽工作流（支持同种奇波、默认排除打工奇波），支持日常委托（银光闪闪 Lv1）与日渡尘影（塑流圜影Ⅰ，独立编队不改大世界队伍 + 一键重开）双方案循环施放主动技能直到满 50 次；图鉴显示「小屋没有」与获取途径，挂机结束后列出缺口待办，可开启默认关闭的自动进化与自动捕捉 |
 | 家园自动化（Home Automation） | `cabbird.home-automation` | Cabbird / Sakuya / YuFermion (Kibo Care) | 浇水、收获、补种、牧场与家园奖励，石磨加工作物，孵蛋、烹饪与制作商品，耕作、出售与奇波抚摸 |
+| 应用能源2（Applied Energistics 2） | `cabbird.applied-energistics-2` | EeeMaoY | 参照 AE2 的家园合成规划与统筹下单终端：展开多级配方并计算库存与在制复用，支持食材低星到高星 / 高星到低星策略，展示消耗、剩余与缺口后按工序自动下单 |
 | 奇波日报（Kibo Daily） | `cabbird.special-kibo-daily` | Stars426 | 记录每天新获得的特殊奇波、普通奇波与孵蛋奇波，按本地时间 04:00 重置并查看详情 |
 
 | 自动购买（Auto Shop） | `cabbird.auto-shop` | Cabbird / Compeador | 家园与尤尼 NPC 商店按勾选、库存与保留余额自动购买 |
@@ -152,6 +153,7 @@
 | 全图灭绝计划（Global Extermination） | `config-global-extermination-settings.json` |
 | 一键送礼（Auto Gift） | `config-auto-gift-settings.json` |
 | 蝴蝶/蝙蝠灭杀计划（Butterfly/Bat Extermination Plan） | `config-butterfly-loop-settings.json` |
+| 应用能源2（Applied Energistics 2） | `config-applied-energistics-2-settings.json` |
 
 下列各节列出的设置在加载插件时恢复，编辑后由后台 Worker 保存，停止时补存尚未落盘的改动。
 旧格式不自动迁移；与当前配置格式不符时使用默认值，修改后按新格式保存。

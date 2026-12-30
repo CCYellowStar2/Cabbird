@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "game": "ap",
+  "module": "GameAssembly.dll",
+  "section": "il2cpp",
+  "contract": "cabbird.ae2.v1",
+  "layout": {
+    "millGroupId": 14,
+    "cookGroupId": 9,
+    "cookShopGroupId": 24,
+    "workbenchGroupId": 1,
+    "studioGroupId": 20,
+    "goodsTabId": 1008,
+    "goodsItemType": 315,
+    "furnaceGroupId": 17,
+    "tanneryGroupId": 18,
+    "textileGroupId": 19,
+    "smeltGroupId": 21,
+    "elementFurnaceGroupId": 4,
+    "resonanceGroupId": 7,
+    "alchemyGroupId": 8,
+    "particleItemMin": 700,
+    "particleItemMax": 708
+  },
+  "symbols": []
+}

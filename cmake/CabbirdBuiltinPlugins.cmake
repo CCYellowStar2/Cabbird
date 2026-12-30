@@ -113,6 +113,14 @@ cabbird_add_plugin(HomeAutomation
     SHARED_ASSET plugins/shared/assets/names.json)
 target_link_libraries(HomeAutomation PRIVATE nlohmann_json::nlohmann_json)
 target_compile_options(HomeAutomation PRIVATE /utf-8)
+
+cabbird_add_plugin(AppliedEnergistics2
+    SOURCES plugins/AppliedEnergistics2/plugin.cpp
+    MANIFEST plugins/AppliedEnergistics2/manifest.json
+    PACKAGE_NAME AppliedEnergistics2
+    SHARED_ASSET plugins/shared/assets/names.json)
+target_link_libraries(AppliedEnergistics2 PRIVATE nlohmann_json::nlohmann_json)
+target_compile_options(AppliedEnergistics2 PRIVATE /utf-8)
 cabbird_add_plugin(ModelSwap
     SOURCES plugins/ModelSwap/plugin.cpp
     MANIFEST plugins/ModelSwap/manifest.json
