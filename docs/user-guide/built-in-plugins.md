@@ -52,6 +52,7 @@
 | 家园奇波排班（Home Kibo Planner） | `cabbird.home-kibo-planner` | 帕鲁 | 扫描家园岗位、推荐并执行派驻、一键撤回在岗奇波 |
 | 世界工具（World Tools） | `cabbird.world-tools` | Cabbird | 钓鱼、时间天气、画面控制、星脉恢复、迷雾与常用界面 |
 | 路线捕捉（Route Capture） | `sakuya.route-capture` | Sakuya | 附近、全图、补图鉴、记录点捕捉与击杀任务 |
+| 捕捉推送（Capture Notify） | `yinhua.capture-notify` | 银花 | 和路线捕捉功能同步开启，只读监控日志与图鉴，支持按杀戮/捕捉名单过滤，将特殊个体发现、捕捉成功与失败推送至 10 种常用平台 |
 | 抓工作奇波（Work Kibo） | `lienchu.work-kibo` | Sakuya / Lienchu | 按工种勾选奇波并规划路线捕捉，检查工种评分，可选放生未达标的个体 |
 | 首领巡回（Boss Kibo） | `sakuya.boss-kibo` | Sakuya | 两张大地图的首领点轮流传送，捕捉勾选的特殊个体首领，击杀其余首领，按轮数重复 |
 | 装备助手（Equip Helper） | `sakuya.equip-helper` | Sakuya | 按规则批量锁定饰品与灵子，二次确认后熔炼或分解其余物品；支持绿装批量强化、存钱罐熔炼，以及随身做绿装的一键防溢出（可后台自动） |
