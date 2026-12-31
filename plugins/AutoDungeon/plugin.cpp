@@ -187,7 +187,7 @@ struct ProfileConfig {
 
 std::optional<ProfileConfig> LoadProfileConfig(const CabbirdHostApiV1* host, std::string& error) {
     constexpr ProfileContract kContract{
-        "ap", "GameAssembly.dll", "il2cpp", "cabbird.auto-dungeon.v1"};
+        "ap", "GameAssembly.dll", "il2cpp", "ccyellowstar2.auto-dungeon.v1"};
     const auto loaded = LoadProfile(Host(host), "compatibility.profile.json", kContract);
     if (!loaded) {
         error = loaded.error();
@@ -1554,9 +1554,9 @@ CABBIRD_SDK_EXPORT CabbirdStatusV1 CABBIRD_CALL CabbirdPluginEntryV1(
         sizeof(*descriptor),
         CABBIRD_PLUGIN_API_V1_MAJOR,
         CABBIRD_PLUGIN_API_V1_MINOR,
-        StringView("cabbird.auto-dungeon"),
+        StringView("ccyellowstar2.auto-dungeon"),
         StringView("Auto Dungeon"),
-        StringView("Cabbird"),
+        StringView("CCYellowStar2"),
         StringView("0.1.0"),
         Load,
         Start,

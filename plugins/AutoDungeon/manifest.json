@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
-  "id": "cabbird.auto-dungeon",
+  "id": "ccyellowstar2.auto-dungeon",
   "name": "Auto Dungeon",
   "description": "Automatically spends stamina on unlocked material dungeons with native auto-battle, damage aura, or manual-assist combat, stamina chest claiming, and in-place restart.",
-  "author": "Cabbird",
+  "author": "CCYellowStar2",
   "license": "AGPL-3.0-only",
   "version": "0.1.0",
   "entry": "plugin.dll",
