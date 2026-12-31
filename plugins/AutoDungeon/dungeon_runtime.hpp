@@ -56,6 +56,13 @@ struct NativeAutoBattleResult {
     bool checkOpen{};
 };
 
+struct NativeAutoBattleSnapshot {
+    bool valid{};
+    std::int32_t dungeonId{};
+    bool managedWasOpen{};
+    std::int32_t savedStateWas{};
+};
+
 struct MaterialDifficulty {
     std::int32_t materialId{};
     std::int32_t typeId{};
@@ -387,6 +394,87 @@ public:
         return true;
     }
 
+    NativeAutoBattleSnapshot CaptureNativeAutoBattle(std::int32_t dungeonId) {
+        NativeAutoBattleSnapshot snap{};
+        snap.dungeonId = dungeonId;
+        auto did = dungeonId;
+        try {
+            if (auto* mgr = StaticProp(kAzurWorld, "get_ManagedBattleMgr", kManagedBattleMgr)) {
+                const bool unlocked = r_.Value<bool>(r_.Invoke(
+                    r_.Method(kManagedBattleMgr, "IsUnLockAutoBattle", "System.Boolean",
+                              {"System.Int32"}),
+                    mgr, {&did}));
+                if (unlocked) {
+                    snap.managedWasOpen = r_.Value<bool>(r_.Invoke(
+                        r_.Method(kManagedBattleMgr, "IsOpenAutoBattle", "System.Boolean",
+                                  {"System.Int32"}),
+                        mgr, {&did}));
+                }
+            }
+        } catch (...) {}
+        if (const auto* loadFn = r_.TryMethod(
+                kModuleChallengeAutoBattle, "LoadSetState", "System.Int32",
+                {"System.Int32"}, true)) {
+            try {
+                snap.savedStateWas =
+                    r_.Value<std::int32_t>(r_.Invoke(loadFn, nullptr, {&did}));
+            } catch (...) {}
+        }
+        snap.valid = true;
+        return snap;
+    }
+
+    void RestoreNativeAutoBattle(const NativeAutoBattleSnapshot& snap) {
+        if (!snap.valid || snap.dungeonId <= 0) return;
+        auto did = snap.dungeonId;
+
+        try {
+            if (auto* mgr = StaticProp(kAzurWorld, "get_ManagedBattleMgr", kManagedBattleMgr)) {
+                const bool unlocked = r_.Value<bool>(r_.Invoke(
+                    r_.Method(kManagedBattleMgr, "IsUnLockAutoBattle", "System.Boolean",
+                              {"System.Int32"}),
+                    mgr, {&did}));
+                if (unlocked) {
+                    const bool curOpen = r_.Value<bool>(r_.Invoke(
+                        r_.Method(kManagedBattleMgr, "IsOpenAutoBattle", "System.Boolean",
+                                  {"System.Int32"}),
+                        mgr, {&did}));
+                    if (curOpen != snap.managedWasOpen) {
+                        auto flag = snap.managedWasOpen;
+                        r_.Invoke(
+                            r_.Method(kManagedBattleMgr, "SetDungeonAutoBattle", "System.Void",
+                                      {"System.Int32", "System.Boolean"}),
+                            mgr, {&did, &flag});
+                    }
+                }
+            }
+        } catch (...) {}
+
+        if (const auto* saveFn = r_.TryMethod(
+                kModuleChallengeAutoBattle, "SaveSetState", "System.Void",
+                {"System.Int32", "System.Int32"}, true)) {
+            bool needSave = true;
+            if (const auto* loadFn = r_.TryMethod(
+                    kModuleChallengeAutoBattle, "LoadSetState", "System.Int32",
+                    {"System.Int32"}, true)) {
+                try {
+                    const auto curSaved =
+                        r_.Value<std::int32_t>(r_.Invoke(loadFn, nullptr, {&did}));
+                    needSave = (curSaved != snap.savedStateWas);
+                } catch (...) {}
+            }
+            if (needSave) {
+                auto st = snap.savedStateWas;
+                try {
+                    r_.Invoke(saveFn, nullptr, {&did, &st});
+                } catch (...) {}
+            }
+        }
+
+        const bool wantLiveOpen = (snap.savedStateWas != 0);
+        ApplyLiveAutoBattleUi(wantLiveOpen);
+    }
+
     NativeAutoBattleResult SetNativeAutoBattle(std::int32_t dungeonId, bool enable) {
         NativeAutoBattleResult res{};
         auto did = dungeonId;
@@ -439,6 +527,15 @@ public:
         // 3. Drive the live in-dungeon ModuleChallengeAutoBattle controller (owned by
         //    PageChallengeMain.m_AutoBattle), which dispatches ChallengeAutoBattleCheckOpen
         //    to PlayerAFKCheckSystem and syncs CSBattleAutoFightSync.
+        const auto uiRes = ApplyLiveAutoBattleUi(enable);
+        res.uiFound = uiRes.uiFound;
+        res.uiOpen = uiRes.uiOpen;
+        res.checkOpen = uiRes.checkOpen;
+        return res;
+    }
+
+    NativeAutoBattleResult ApplyLiveAutoBattleUi(bool enable) {
+        NativeAutoBattleResult res{};
         if (auto* page = GetPage("pageChallengeMain")) {
             CabbirdIl2CppClassV1* pageCls = nullptr;
             CabbirdIl2CppClassV1* modCls = nullptr;
@@ -484,11 +581,12 @@ public:
                             }
                         }
                         bool curCheck = r_.Read<bool>(autoMod, "m_isCheckOpen", "System.Boolean");
-                        if (enable && curOpen && !curCheck) {
+                        if ((enable && curOpen && !curCheck) ||
+                            (!enable && !curOpen && curCheck)) {
                             if (const auto* setCheckFn = r_.TryMethod(
                                     kModuleChallengeAutoBattle, "SetCheckState", "System.Void",
                                     {"System.Boolean"})) {
-                                auto checkFlag = true;
+                                auto checkFlag = enable;
                                 r_.Invoke(setCheckFn, autoMod, {&checkFlag});
                                 curCheck =
                                     r_.Read<bool>(autoMod, "m_isCheckOpen", "System.Boolean");

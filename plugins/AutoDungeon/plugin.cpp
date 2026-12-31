@@ -286,6 +286,7 @@ struct Context {
     bool exitSent{};
     bool exitFallbackSent{};
     bool exitToEnter{};
+    NativeAutoBattleSnapshot nativeAutoSnap{};
 };
 
 void Log(const Context& c, std::uint32_t level, std::string_view message) noexcept {
@@ -431,6 +432,26 @@ void RequestMoveTo(Context& c, Bridge& bridge, Vec3 pos) {
     }
 }
 
+NativeAutoBattleResult EnableNativeAutoTracked(
+    Context& c, Bridge& bridge, std::int32_t dungeonId) {
+    if (!c.nativeAutoSnap.valid || c.nativeAutoSnap.dungeonId != dungeonId) {
+        c.nativeAutoSnap = bridge.CaptureNativeAutoBattle(dungeonId);
+    }
+    return bridge.SetNativeAutoBattle(dungeonId, true);
+}
+
+void RestoreNativeAutoIfNeeded(Context& c, Bridge& bridge) {
+    if (!c.nativeAutoSnap.valid) return;
+    const auto snap = c.nativeAutoSnap;
+    c.nativeAutoSnap = {};
+    try {
+        bridge.RestoreNativeAutoBattle(snap);
+    } catch (const std::exception& e) {
+        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+            std::string("AutoDungeon restore native auto: ") + e.what());
+    }
+}
+
 void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
     const auto now = Clock::now();
     const bool isRunning = c.running.load(std::memory_order_acquire);
@@ -440,6 +461,11 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
 
     if (wantStop) {
         c.aura.Stop(api);
+        if (c.nativeAutoSnap.valid) {
+            n::Runtime runtime(api, &c.runtimeCache);
+            Bridge bridge(runtime, c.profileLoaded ? c.profile.startTriggerConfigId : 0);
+            RestoreNativeAutoIfNeeded(c, bridge);
+        }
         std::scoped_lock lk(c.mutex);
         StopRunLocked(c, {}, false);
         return;
@@ -451,6 +477,15 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
 
     n::Runtime runtime(api, &c.runtimeCache);
     Bridge bridge(runtime, c.profileLoaded ? c.profile.startTriggerConfigId : 0);
+    struct RestoreGuard {
+        Context& c;
+        Bridge& bridge;
+        ~RestoreGuard() {
+            if (!c.running.load(std::memory_order_acquire) && c.nativeAutoSnap.valid) {
+                RestoreNativeAutoIfNeeded(c, bridge);
+            }
+        }
+    } restoreGuard{c, bridge};
 
     const auto live = bridge.QueryLiveState(c.profileLoaded ? c.profile.staminaCurrencyId : 0);
 
@@ -589,7 +624,7 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
             bridge.CloseCommonPopups();
             if (settings.combatMode == kCombatNativeAuto) {
                 try {
-                    bridge.SetNativeAutoBattle(target.dungeonId, true);
+                    EnableNativeAutoTracked(c, bridge, target.dungeonId);
                 } catch (const std::exception& e) {
                     Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
                         std::string("AutoDungeon pre-enter native auto: ") + e.what());
@@ -620,7 +655,7 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
             if (ElapsedSec(c.readySince, now) >= settleSec) {
                 if (settings.combatMode == kCombatNativeAuto) {
                     try {
-                        bridge.SetNativeAutoBattle(target.dungeonId, true);
+                        EnableNativeAutoTracked(c, bridge, target.dungeonId);
                     } catch (const std::exception& e) {
                         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
                             std::string("AutoDungeon wait-ready native auto: ") + e.what());
@@ -737,7 +772,7 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
             if (c.lastAuraTick == Clock::time_point{} || ElapsedSec(c.lastAuraTick, now) >= 1.5) {
                 c.lastAuraTick = now;
                 try {
-                    const auto ar = bridge.SetNativeAutoBattle(target.dungeonId, true);
+                    const auto ar = EnableNativeAutoTracked(c, bridge, target.dungeonId);
                     std::scoped_lock lk(c.mutex);
                     c.devDiag += " | autoUI=" + std::to_string(ar.uiFound ? 1 : 0) +
                         "/" + std::to_string(ar.uiOpen ? 1 : 0) +
@@ -1009,7 +1044,7 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
             if (ElapsedSec(c.readySince, now) >= settleSec) {
                 if (settings.combatMode == kCombatNativeAuto) {
                     try {
-                        bridge.SetNativeAutoBattle(target.dungeonId, true);
+                        EnableNativeAutoTracked(c, bridge, target.dungeonId);
                     } catch (const std::exception& e) {
                         Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
                             std::string("AutoDungeon restart native auto: ") + e.what());
@@ -1046,6 +1081,9 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
         }
         if (!c.exitSent) {
             c.exitSent = true;
+            if (!c.exitToEnter) {
+                RestoreNativeAutoIfNeeded(c, bridge);
+            }
             try { bridge.ExitMultiDungeon(false); } catch (...) {}
             return;
         }
@@ -1090,6 +1128,11 @@ CabbirdStatusV1 CABBIRD_CALL CleanupTick(void* raw, const CabbirdIl2CppApiV2* ap
     try {
         if (api) {
             c.aura.Stop(*api);
+            if (c.nativeAutoSnap.valid) {
+                n::Runtime runtime(*api, &c.runtimeCache);
+                Bridge bridge(runtime, c.profileLoaded ? c.profile.startTriggerConfigId : 0);
+                RestoreNativeAutoIfNeeded(c, bridge);
+            }
             c.cleanupDone.store(true, std::memory_order_release);
         }
     } catch (...) {}
