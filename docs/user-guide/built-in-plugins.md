@@ -66,6 +66,7 @@
 | 稀有度扫描（Rarity Scan） | `carolbicsi.rarity-scan` | CarolBicsi | 全地图扫描、分组巡回、去重与按条件捕捉 |
 | 保留一滴血（Keep One HP） | `laoyb114514.keep-one-hp` | laoyb114514 | 用游戏自带血量锁把敌对怪物压在一滴血，含快捷键、刷新间隔与 BOSS/变体筛选 |
 | 部件显隐（Parts Hide） | `cabbird.parts-hide` | Nemophila | 通用角色配件显隐编辑：按骨骼权重自动划分部件组（旧 101029 造型沿用离线精确分组表），列表选件、按钮隐藏/显示与一键重置，每个角色装扮自动保存隐藏状态 |
+| 自动刷本（Auto Dungeon） | `ccyellowstar2.auto-dungeon` | CCYellowStar2 | 自动消耗体力连续刷取已解锁材料副本，支持原生托管、伤害光环清怪与仅进退领奖模式、多倍率领奖、体力保留及原地再次挑战 |
 
 ## 作者与移植来源
 
@@ -154,6 +155,7 @@
 | 一键送礼（Auto Gift） | `config-auto-gift-settings.json` |
 | 蝴蝶/蝙蝠灭杀计划（Butterfly/Bat Extermination Plan） | `config-butterfly-loop-settings.json` |
 | 应用能源2（Applied Energistics 2） | `config-applied-energistics-2-settings.json` |
+| 自动刷本（Auto Dungeon） | `config-auto-dungeon-settings.json` |
 
 下列各节列出的设置在加载插件时恢复，编辑后由后台 Worker 保存，停止时补存尚未落盘的改动。
 旧格式不自动迁移；与当前配置格式不符时使用默认值，修改后按新格式保存。
@@ -1045,6 +1047,17 @@ v0.2.0 提供 9 套内建方案，按角色定弦（0～6 弦）调整连段。�
 窗口提供开始/停止、阶段与点位进度、击杀数、上次扫描实体与目标数、下次重扫倒计时；设置包括范围内所有普通奇波、重新扫描间隔、刷新等待、攻击轮间隔和单目标段数。停止或卸载时停止光环并释放玩家位置保持。
 
 保存项：范围内所有普通奇波、重新扫描间隔、刷新等待、攻击轮间隔、单目标段数，配置文件为 `config-butterfly-loop-settings.json`。
+
+## 自动刷本（Auto Dungeon）
+
+自动消耗体力（原初之流）连续刷取已解锁的材料副本（基础材料、首领挑战、武备获取），自动枚举当前账号已解锁的分类、副本与难度并默认选中最高已解锁难度。
+
+支持三种战斗模式：
+- **游戏原生托管**：自动开启游戏内托管战斗并在停止、结束或卸载插件时恢复启动前的原始托管状态；
+- **伤害光环清怪**：基于通用伤害光环管线清场，普通小怪本整场 AoE 清怪，多血条首领本自动避让过场演出与无敌锁血阶段；
+- **仅进退与领奖（手动/合轴）**：只负责自动进本、触发开怪、领奖与续战/退本。
+
+支持自动最大倍率或固定 1x/2x/3x 领取体力宝箱、保留体力底线、最大轮数上限、结算页背包空间检查、原地再次挑战以及结束后自动退本。设置保存在 `config-auto-dungeon-settings.json`。
 
 ## 旧插件限制
 
