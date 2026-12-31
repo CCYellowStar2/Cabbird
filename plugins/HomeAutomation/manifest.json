@@ -5,7 +5,7 @@
   "description": "Water and harvest crops, replant seeds, collect ranch drops and home rewards, run the stone mill, hatch eggs, cook and craft goods. One-press Kibo petting is included.",
   "author": "Cabbird / Sakuya / YuFermion (Kibo Care)",
   "license": "AGPL-3.0-only",
-  "version": "1.4.4",
+  "version": "1.5.0",
   "entry": "plugin.dll",
   "api": {
     "major": 1,
