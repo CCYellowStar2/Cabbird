@@ -544,6 +544,14 @@ target_link_libraries(ButterflyBatExtermination PRIVATE nlohmann_json::nlohmann_
 target_compile_definitions(ButterflyBatExtermination PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_compile_options(ButterflyBatExtermination PRIVATE /utf-8)
 
+cabbird_add_plugin(AutoDungeon
+    SOURCES plugins/AutoDungeon/plugin.cpp
+    MANIFEST plugins/AutoDungeon/manifest.json
+    PACKAGE_NAME AutoDungeon)
+target_link_libraries(AutoDungeon PRIVATE nlohmann_json::nlohmann_json)
+target_compile_definitions(AutoDungeon PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_compile_options(AutoDungeon PRIVATE /utf-8)
+
 if(MSVC AND CABBIRD_ENABLE_PLUGIN_PCH)
     # Shared precompiled header for in-tree builtin plugins (omitting <windows.h>
     # so plugins keep full control over Win32 header inclusion order).
