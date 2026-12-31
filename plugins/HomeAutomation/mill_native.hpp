@@ -18,6 +18,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace cabbird::plugins::mill {
@@ -280,28 +281,52 @@ public:
                 pending_.reset();
             }
         }
-        const Building* target{};
-        for (const auto& mill : mills)
-            if (static_cast<int>(QueueItems(r, mill.data).size()) < MaxQueue(r, module, mill.id)) { target = &mill; break; }
-        if (!target) {
+        std::size_t bestIdx = mills.size();
+        int bestQueued = 0, bestLeft = 0, bestCap = 0;
+        std::int64_t eligibleLeftSum = 0;
+        int eligibleCount = 0;
+        for (std::size_t i{}; i < mills.size(); ++i) {
+            const auto q = Progress(r, mills[i].data, now);
+            const int cap = MaxQueue(r, module, mills[i].id);
+            if (q.count >= cap) continue;
+            ++eligibleCount;
+            eligibleLeftSum += std::max(0, q.left);
+            if (bestIdx == mills.size() ||
+                std::tuple(q.left, q.count, -cap, i) <
+                std::tuple(bestLeft, bestQueued, -bestCap, bestIdx)) {
+                bestIdx = i;
+                bestQueued = q.count;
+                bestLeft = q.left;
+                bestCap = cap;
+            }
+        }
+        if (eligibleCount == 0 || bestIdx >= mills.size()) {
             result.outcome = Outcome::Full;
             result.wake = NextWake(r, mills, now, collect, result.collected > 0, confirmWait);
             return result;
         }
+        const Building* target = &mills[bestIdx];
         for (const auto& job : jobs) {
             const auto entry = byCrop_.find(job.crop);
             if (entry == byCrop_.end() || entry->second.locked || failed_.contains(job.crop) || job.units == 0) continue;
             const auto stock = Have(r, bag, job.crop);
-            int units = entry->second.per > 0 ? (stock - std::max(0, reserve)) / entry->second.per : 0;
+            int totalAffordable = entry->second.per > 0 ? (stock - std::max(0, reserve)) / entry->second.per : 0;
+            if (job.units > 0) totalAffordable = std::min(totalAffordable, job.units);
+            if (totalAffordable <= 0) continue;
             std::int32_t product = entry->second.product;
             const auto limit = r.Value<std::int32_t>(Call(r, module, "GetMaxCanProductNum", "System.Int32", {"System.Int32"}, {&product}));
-            units = std::min(units, limit > 0 ? limit : Int(r, Row(r, "TDProducts", product), "get_numberLimit"));
-            if (job.units > 0) units = std::min(units, job.units);
+            const int perSlotMax = limit > 0 ? limit : Int(r, Row(r, "TDProducts", product), "get_numberLimit");
+            if (perSlotMax <= 0) continue;
+
+            const std::int64_t totalAfter = eligibleLeftSum + static_cast<std::int64_t>(totalAffordable);
+            const std::int64_t fairTarget = (totalAfter + eligibleCount - 1) / eligibleCount;
+            const int share = static_cast<int>(std::clamp<std::int64_t>(
+                fairTarget - static_cast<std::int64_t>(std::max(0, bestLeft)), 1, totalAffordable));
+            const int units = std::min({totalAffordable, share, perSlotMax});
             if (units <= 0) continue;
-            const auto queued = static_cast<int>(QueueItems(r, target->data).size());
             Cook(r, module, target->guid, static_cast<std::uint32_t>(entry->second.recipe), static_cast<std::uint32_t>(units),
                 static_cast<std::uint32_t>(job.crop), static_cast<std::uint32_t>(entry->second.per));
-            pending_ = Pending{job.crop, units, stock, target->guid, queued, Clock::now()};
+            pending_ = Pending{job.crop, units, stock, target->guid, bestQueued, Clock::now()};
             result.outcome = Outcome::Sent;
             result.sentCrop = job.crop;
             result.sentUnits = units;
@@ -361,7 +386,8 @@ private:
         for (const auto& mill : mills) {
             const auto queue = Progress(r, mill.data, now);
             if (queue.left > 0) {
-                if (queue.seconds > 0.0) timers.After(queue.seconds);
+                // Kibo workers can speed up active queues mid-craft, so cap the sleep to recheck promptly.
+                if (queue.seconds > 0.0) timers.After(std::min(queue.seconds, 10.0));
                 else return home_schedule::Immediate();
                 continue;
             }

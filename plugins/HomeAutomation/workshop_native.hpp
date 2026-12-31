@@ -21,6 +21,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -81,7 +82,7 @@ struct CookRecipe {
     std::vector<CookGroup> groups;  // materials whose quality decides the dish
 };
 struct Good {
-    int id{}, out{}, price{}, type{};  // price: today's change in percent; type: TDCommonItem type
+    int id{}, out{}, outCount{1}, price{}, type{};  // price: today's change in percent; type: TDCommonItem type
     bool locked{};
     std::string name;
     std::vector<Material> materials;
@@ -544,22 +545,32 @@ public:
             result.wake = NextWake(r, stakes, now, collect, collected > 0, confirmWait);
             return result;
         }
+        const Building* bestStake{};
+        int bestLoad = 0, bestCap = 0;
         for (const auto& stake : stakes) {
             // Eggs already given to the stake hold a place even before its queue shows them.
             const auto queued = static_cast<int>(QueueItems(r, stake.data).size());
             const auto held = static_cast<int>(std::count_if(eggs.begin(), eggs.end(),
                 [&](const Egg& e) { return e.stake == stake.guid; }));
-            if (std::max(queued, held) >= MaxQueue(r, module, stake.id)) continue;
+            const int load = std::max(queued, held);
+            const int cap = MaxQueue(r, module, stake.id);
+            if (load >= cap) continue;
+            if (!bestStake || std::tuple(load, -cap, stake.guid) < std::tuple(bestLoad, -bestCap, bestStake->guid)) {
+                bestStake = &stake;
+                bestLoad = load;
+                bestCap = cap;
+            }
+        }
+        if (bestStake) {
             auto* manager = r.Invoke(r.Method("Lens.Gameplay.Modules.Azur.AzurWorld", "get_petMgr",
                 "Azur.Gameplay.PlayerModule.PetManager", {}, true));
             native::Require(manager != nullptr, "Kibo manager is not active");
-            auto building = stake.guid;
+            auto building = bestStake->guid;
             auto guid = chosen->guid;
             r.Invoke(r.Method("Azur.Gameplay.PlayerModule.PetManager", "ReqHatchPetEgg", "System.Void",
                 {"System.UInt32", "System.UInt32", "Azur.Gameplay.Core.Net.OnNetMsgCallback"}), manager, {&building, &guid, nullptr});
-            pending_ = Pending{guid, stake.guid, Clock::now()};
+            pending_ = Pending{guid, bestStake->guid, Clock::now()};
             ++result.sent;
-            break;
         }
         if (result.sent == 0) result.wake = NextWake(r, stakes, now, collect, collected > 0, confirmWait);
         return result;
@@ -725,7 +736,7 @@ public:
             int queued = -1;
             for (const auto& building : buildings)
                 if (building.guid == pending_->building) queued = static_cast<int>(QueueItems(r, building.data).size());
-            if (Have(r, bag, pending_->item) < pending_->before || queued > pending_->queued) {
+            if (GoodsHave(r, bag, pending_->item) < pending_->before || queued > pending_->queued) {
                 result.confirmedKey = pending_->key;
                 result.confirmedUnits = pending_->units;
                 pending_.reset();
@@ -742,11 +753,18 @@ public:
                 return result;
             }
         }
-        std::vector<int> queued;
+        std::vector<int> queued, left, maxQ;
+        queued.reserve(buildings.size());
+        left.reserve(buildings.size());
+        maxQ.reserve(buildings.size());
         bool room{};
         for (const auto& building : buildings) {
-            queued.push_back(static_cast<int>(QueueItems(r, building.data).size()));
-            room = room || queued.back() < MaxQueue(r, module, building.id);
+            const auto q = mill::Progress(r, building.data, now);
+            const int cap = MaxQueue(r, module, building.id);
+            queued.push_back(q.count);
+            left.push_back(q.left);
+            maxQ.push_back(cap);
+            room = room || q.count < cap;
         }
         // Full: every queue is taken, orders wait. Idle: a queue is free but no order can go now.
         if (!room) {
@@ -756,22 +774,46 @@ public:
         }
         for (const auto& [order, wanted] : orders) {
             if (wanted <= 0 || refused_.contains(order.key) || order.items.empty()) continue;
-            int units = wanted;
+            int totalAffordable = wanted;
             for (std::size_t i{}; i < order.items.size(); ++i)
-                units = std::min(units, order.per[i] > 0 ? GoodsHave(r, bag, order.items[i]) / order.per[i] : 0);
+                totalAffordable = std::min(totalAffordable, order.per[i] > 0 ? GoodsHave(r, bag, order.items[i]) / order.per[i] : 0);
+            if (totalAffordable <= 0) continue;
             std::int32_t product = order.product;
             const auto limit = r.Value<std::int32_t>(Call(r, module, "GetMaxCanProductNum", "System.Int32", {"System.Int32"}, {&product}));
-            units = std::min(units, limit > 0 ? limit : Int(r, Row(r, "TDProducts", product), "get_numberLimit"));
-            if (units <= 0) continue;
+            const int perSlotMax = limit > 0 ? limit : Int(r, Row(r, "TDProducts", product), "get_numberLimit");
+            if (perSlotMax <= 0) continue;
+
+            // Balance across all eligible buildings that have a free queue slot:
+            // pick the least-loaded eligible building (preferring higher-capacity tier on ties)
+            // and cap this batch to its fair water-filling share so parallel benches share work evenly.
+            std::size_t bestIdx = buildings.size();
+            std::int64_t eligibleLeftSum = 0;
+            int eligibleCount = 0;
             for (std::size_t i{}; i < buildings.size(); ++i) {
-                const auto& building = buildings[i];
-                if (queued[i] >= MaxQueue(r, module, building.id) || !allowed(building.id, order.recipe)) continue;
-                const auto before = GoodsHave(r, bag, order.items.front());
-                Send(r, module, cook, building.guid, order, units);
-                pending_ = Pending{order.key, units, order.items.front(), before, building.guid, queued[i], Clock::now()};
-                result.outcome = Outcome::Sent;
-                return result;
+                if (queued[i] >= maxQ[i] || !allowed(buildings[i].id, order.recipe)) continue;
+                ++eligibleCount;
+                eligibleLeftSum += std::max(0, left[i]);
+                if (bestIdx == buildings.size() ||
+                    std::tuple(left[i], queued[i], -maxQ[i], i) <
+                    std::tuple(left[bestIdx], queued[bestIdx], -maxQ[bestIdx], bestIdx)) {
+                    bestIdx = i;
+                }
             }
+            if (eligibleCount == 0 || bestIdx >= buildings.size()) continue;
+
+            const std::int64_t totalAfter = eligibleLeftSum + static_cast<std::int64_t>(totalAffordable);
+            const std::int64_t fairTarget = (totalAfter + eligibleCount - 1) / eligibleCount;
+            const int share = static_cast<int>(std::clamp<std::int64_t>(
+                fairTarget - static_cast<std::int64_t>(std::max(0, left[bestIdx])), 1, totalAffordable));
+            const int units = std::min({totalAffordable, share, perSlotMax});
+            if (units <= 0) continue;
+
+            const auto& building = buildings[bestIdx];
+            const auto before = GoodsHave(r, bag, order.items.front());
+            Send(r, module, cook, building.guid, order, units);
+            pending_ = Pending{order.key, units, order.items.front(), before, building.guid, queued[bestIdx], Clock::now()};
+            result.outcome = Outcome::Sent;
+            return result;
         }
         result.outcome = Outcome::Idle;
         result.wake = NextWake(r, buildings, now, collect, result.collected > 0, confirmWait);
@@ -797,7 +839,8 @@ private:
         for (const auto& building : buildings) {
             const auto queue = mill::Progress(r, building.data, now);
             if (queue.left > 0) {
-                if (queue.seconds > 0.0) timers.After(queue.seconds);
+                // Kibo workers can speed up active queues mid-craft, so cap the sleep to recheck promptly.
+                if (queue.seconds > 0.0) timers.After(std::min(queue.seconds, 10.0));
                 else return home_schedule::Immediate();
                 continue;
             }
@@ -854,8 +897,9 @@ inline std::vector<Building> CookBuildings(Runtime& r, const Layout& layout) {
 }
 inline std::vector<Building> GoodsBuildings(Runtime& r, const Layout& layout, bool includeMaterials = false) {
     if (!includeMaterials) return Buildings(r, {layout.workbenchGroup, layout.studioGroup});
-    // 17/18/19/21: other owned production facilities (furnace, tannery, textile, etc.).
-    return Buildings(r, {layout.workbenchGroup, layout.studioGroup, 17, 18, 19, 21, 4, 7, 8});
+    // 4/5/6/7/8/17/18/19/21: furnace, spinning wheel, tannery table, elemental furnace, resonance altar,
+    // and advanced production shops (smeltery, tannery, textile, smithy).
+    return Buildings(r, {layout.workbenchGroup, layout.studioGroup, 17, 18, 19, 21, 4, 5, 6, 7, 8});
 }
 
 // Recipes of every cooking building. sites: recipe -> building ids that list it.
@@ -962,7 +1006,8 @@ inline std::vector<Good> Goods(Runtime& r, const Layout& layout, std::map<int, s
             if (reward.empty()) continue;
             if (!includeMaterials && Int(r, Row(r, "TDCommonItem", reward.front().first), "get_type") != layout.goodsItemType) continue;
             const auto* name = home_names::Shared().Find(home_names::Item, reward.front().first);
-            Good good{id, reward.front().first, r.Read<std::int32_t>(config, "PriceChangePercent", "System.Int32"),
+            Good good{id, reward.front().first, std::max(1, reward.front().second),
+                      r.Read<std::int32_t>(config, "PriceChangePercent", "System.Int32"),
                       Int(r, Row(r, "TDCommonItem", reward.front().first), "get_type"),
                       r.Read<bool>(config, "IsLock", "System.Boolean"),
                       name ? *name : Text(r, r.Read<Object*>(config, "ItemName", "System.String")), {}};

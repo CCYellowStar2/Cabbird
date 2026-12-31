@@ -4,6 +4,7 @@
 #include "cabbird/plugin_support/feature_hotkeys.hpp"
 #include "cabbird/plugin_support/home_names.hpp"
 #include "home_native.hpp"
+#include "order_native.hpp"
 #include "reward_mute.hpp"
 #include "harvest_voice_mute.hpp"
 #include "mill_panel.hpp"
@@ -45,6 +46,7 @@ struct Context {
     ConfigStore config;
     ConfigStore muteConfig;  // its own file: an older version would reject a new key in the settings above
     ConfigStore voiceConfig;  // independent of both action toggles and reward-window settings
+    ConfigStore orderConfig;  // demand-order auto-submit & reserve flags (separate file for config compatibility)
     FeatureHotkeys hotkeys;
     cabbird::plugins::native::Cache metadata;
     cabbird::plugins::home::State native;
@@ -62,6 +64,7 @@ struct Context {
     std::atomic_bool voiceSetting{}, voiceFailed{};
     std::atomic<std::uint32_t> voiceRevision{}, voiceHandled{};  // settings changed, last reconciled change
     std::atomic_bool running{}, visible{}, collectRequested{}, farmRequested{}, inventoryRequested{}, sellRequest{}, sellRunning{}, sellScanRequest{};
+    std::atomic_bool orderAutoSubmit{false}, orderReserveGoods{true}, orderScanRequest{false}, orderSubmitRequest{false}, orderSubmitting{false}, orderInitialScanned{false};
     std::atomic_bool clearWarehouseRequested{}, clearBusy{};
     std::atomic_bool applyWarehouseRequested{}, applyBusy{};
     std::mutex mutex;
@@ -87,6 +90,12 @@ struct Context {
     bool sellValid{}, sellBusy{};
     std::chrono::steady_clock::time_point nextSellScan{}, sellNext{}, sellDeadline{}, sellCloseUntil{};
     int sellPhase{};
+    cabbird::plugins::home_orders::DemandBoard orderBoard;
+    std::string orderNotice, lastOrderNotice;
+    bool orderValid{};
+    std::uint32_t orderPendingGuid{};
+    int orderSubmittedCount{};
+    std::chrono::steady_clock::time_point orderNext{}, orderDeadline{}, orderLastBoardReq{}, orderAutoNextPoll{};
     std::chrono::steady_clock::time_point next;
     bool initialized{};
     std::string lastError, muteError, voiceError;
@@ -365,6 +374,172 @@ void DismissSellReward(cabbird::plugins::native::Runtime& r, Context& c, std::ch
     }
 }
 
+void SaveOrderConfig(Context& c) {
+    c.orderConfig.Queue(Json{
+        {"autoSubmit", c.orderAutoSubmit.load()},
+        {"reserveGoods", c.orderReserveGoods.load()},
+    });
+}
+
+void PollOrders(cabbird::plugins::native::Runtime& r, Context& c, bool forceRequest) {
+    using namespace cabbird::plugins::home_orders;
+    try {
+        const auto now = std::chrono::steady_clock::now();
+        if (forceRequest &&
+            (c.orderLastBoardReq == std::chrono::steady_clock::time_point{} ||
+             std::chrono::duration<double>(now - c.orderLastBoardReq).count() >= 3.0)) {
+            c.orderLastBoardReq = now;
+            try { static_cast<void>(RequestExchangeOrderBoard(r)); } catch (...) {}
+        }
+        auto board = ReadDemandBoard(r, true, &c.orderLastBoardReq);
+        std::string notice;
+        if (!board.valid) {
+            notice = c.text.Text("order.notice.unavailable", "Demand order board is not ready yet");
+        }
+        {
+            std::scoped_lock lock(c.mutex);
+            c.orderBoard = std::move(board);
+            c.orderValid = c.orderBoard.valid;
+            if (!notice.empty() || !c.orderSubmitting.load()) c.orderNotice = std::move(notice);
+        }
+    } catch (const std::exception& e) {
+        if (c.core) {
+            const auto msg = std::string("HomeAutomation: order board scan failed: ") + e.what();
+            c.core->log(c.core->user, CABBIRD_CORE_LOG_LEVEL_V1_WARNING, StringView(msg));
+        }
+        std::scoped_lock lock(c.mutex);
+        c.orderValid = false;
+        c.orderNotice = c.text.Text("order.notice.scan_failed", "Failed to read demand orders");
+    } catch (...) {
+        std::scoped_lock lock(c.mutex);
+        c.orderValid = false;
+        c.orderNotice = c.text.Text("order.notice.scan_failed", "Failed to read demand orders");
+    }
+}
+
+void ProcessOrders(cabbird::plugins::native::Runtime& r, Context& c) {
+    using namespace cabbird::plugins::home_orders;
+    const auto now = std::chrono::steady_clock::now();
+    if (now < c.orderNext) return;
+
+    if (c.orderPendingGuid != 0) {
+        try {
+            auto board = ReadDemandBoard(r, false);
+            bool stillUnclaimed = false;
+            for (const auto& o : board.orders) {
+                if (o.guid == c.orderPendingGuid && o.Unclaimed()) {
+                    stillUnclaimed = true;
+                    break;
+                }
+            }
+            if (!stillUnclaimed && board.valid) {
+                ++c.orderSubmittedCount;
+                c.orderPendingGuid = 0;
+                c.orderNext = now + std::chrono::milliseconds(200);
+                c.sellCloseUntil = now + std::chrono::seconds(5);
+                c.sellScanRequest.store(true);
+                {
+                    std::scoped_lock lock(c.mutex);
+                    c.orderBoard = std::move(board);
+                    c.orderValid = true;
+                }
+                DismissSellReward(r, c, now);
+                return;
+            }
+            if (now < c.orderDeadline) {
+                c.orderNext = now + std::chrono::milliseconds(150);
+                return;
+            }
+            c.orderPendingGuid = 0;
+            c.orderSubmittedCount = 0;
+            c.orderSubmitting.store(false);
+            c.orderSubmitRequest.store(false);
+            c.orderNext = now + std::chrono::seconds(3);
+            std::scoped_lock lock(c.mutex);
+            c.orderNotice = c.text.Text("order.notice.submit_timeout",
+                "Timed out waiting for demand order submission");
+        } catch (const std::exception& e) {
+            c.orderPendingGuid = 0;
+            c.orderSubmittedCount = 0;
+            c.orderSubmitting.store(false);
+            c.orderNext = now + std::chrono::seconds(3);
+            if (c.core) {
+                const auto msg = std::string("HomeAutomation: order submit check failed: ") + e.what();
+                c.core->log(c.core->user, CABBIRD_CORE_LOG_LEVEL_V1_WARNING, StringView(msg));
+            }
+            std::scoped_lock lock(c.mutex);
+            c.orderNotice = c.text.Text("order.notice.submit_failed", "Demand order submission failed");
+        }
+        return;
+    }
+
+    const bool manualTrigger = c.orderSubmitRequest.exchange(false);
+    const bool continuing = c.orderSubmitting.load();
+    const bool autoDue = c.orderAutoSubmit.load() && now >= c.orderAutoNextPoll;
+    if (!manualTrigger && !continuing && !autoDue) return;
+    if (manualTrigger && !continuing) c.orderSubmittedCount = 0;
+
+    try {
+        auto board = ReadDemandBoard(r, true, &c.orderLastBoardReq);
+        const DemandOrder* readyOrder = nullptr;
+        for (const auto& o : board.orders) {
+            if (o.Ready()) { readyOrder = &o; break; }
+        }
+        if (readyOrder) {
+            if (c.muteRewards.load()) cabbird::plugins::home::MuteWindow::Open(std::chrono::seconds(15));
+            const auto guid = readyOrder->guid;
+            const bool sent = RequestFinishOrder(r, guid);
+            if (sent) {
+                c.orderPendingGuid = guid;
+                c.orderSubmitting.store(true);
+                c.orderNext = now + std::chrono::milliseconds(150);
+                c.orderDeadline = now + std::chrono::seconds(6);
+                std::scoped_lock lock(c.mutex);
+                c.orderBoard = std::move(board);
+                c.orderValid = c.orderBoard.valid;
+                c.orderNotice = c.text.Text("order.notice.submitting", "Submitting demand order...");
+            } else {
+                c.orderSubmitting.store(false);
+                c.orderNext = now + std::chrono::seconds(2);
+                std::scoped_lock lock(c.mutex);
+                c.orderBoard = std::move(board);
+                c.orderValid = c.orderBoard.valid;
+                c.orderNotice = c.text.Text("order.notice.submit_failed", "Demand order submission failed");
+            }
+            return;
+        }
+
+        c.orderSubmitting.store(false);
+        c.orderAutoNextPoll = now + std::chrono::seconds(c.workshop.IsDemandCraftingActive() ? 2 : 3);
+        std::string notice;
+        if (c.orderSubmittedCount > 0) {
+            const auto cnt = std::to_string(c.orderSubmittedCount);
+            const std::string_view args[]{cnt};
+            notice = c.text.Format("order.notice.submitted", "Submitted {0} demand orders", args);
+            c.orderSubmittedCount = 0;
+        } else if (manualTrigger) {
+            notice = board.valid
+                ? c.text.Text("order.notice.none_ready", "No demand orders are ready to submit")
+                : c.text.Text("order.notice.unavailable", "Demand order board is not ready yet");
+            c.orderNext = now + std::chrono::milliseconds(500);
+        }
+        std::scoped_lock lock(c.mutex);
+        c.orderBoard = std::move(board);
+        c.orderValid = c.orderBoard.valid;
+        if (!notice.empty()) c.orderNotice = std::move(notice);
+    } catch (const std::exception& e) {
+        c.orderSubmitting.store(false);
+        c.orderAutoNextPoll = now + std::chrono::seconds(c.workshop.IsDemandCraftingActive() ? 2 : 3);
+        c.orderNext = now + std::chrono::seconds(2);
+        if (c.core) {
+            const auto msg = std::string("HomeAutomation: order submit failed: ") + e.what();
+            c.core->log(c.core->user, CABBIRD_CORE_LOG_LEVEL_V1_WARNING, StringView(msg));
+        }
+        std::scoped_lock lock(c.mutex);
+        c.orderNotice = c.text.Text("order.notice.submit_failed", "Demand order submission failed");
+    }
+}
+
 void ProcessSell(cabbird::plugins::native::Runtime& r, Context& c, const Settings& settings) {
     const auto now = std::chrono::steady_clock::now();
     DismissSellReward(r, c, now);
@@ -388,6 +563,12 @@ void ProcessSell(cabbird::plugins::native::Runtime& r, Context& c, const Setting
             }
             auto* exchange = Call(r, store, "get_ExchangeModule", "Lens.Gameplay.UI.Home.HomeStoreModule_Exchange");
             auto* all = Call(r, exchange, "GetAllExchangeItem", "System.Collections.Generic.List<Lens.Gameplay.UI.Home.HomeExchangeBagItemData>");
+            std::map<int, int> reservedByItem;
+            if (c.orderReserveGoods.load()) {
+                try {
+                    reservedByItem = cabbird::plugins::home_orders::ReadDemandBoard(r, false).neededByItem;
+                } catch (...) {}
+            }
             constexpr const char* kBag = "Lens.Gameplay.UI.Home.HomeExchangeBagItemData";
             int chosenCount = 0;
             int requested = 0;
@@ -398,8 +579,26 @@ void ProcessSell(cabbird::plugins::native::Runtime& r, Context& c, const Setting
                 auto have = r.Read<int>(item, "num", "System.Int32");
                 if (have <= 0) continue;
                 if (std::find(settings.sellGoods.begin(), settings.sellGoods.end(), id) == settings.sellGoods.end()) continue;
+                int sellable = have;
+                if (!reservedByItem.empty()) {
+                    int itemId = 0;
+                    try {
+                        auto* cls = r.Class(kBag);
+                        auto* field = r.Field(cls, "config", "Azur.Gameplay.Table.TDHomeExchangeItem");
+                        auto* config = r.New("Azur.Gameplay.Table.TDHomeExchangeItem", false);
+                        void* payload = r.Api().v1.il2cpp_object_unbox(config);
+                        r.Api().v1.il2cpp_field_get_value(item, field, payload);
+                        itemId = r.Value<int>(r.Invoke(r.Method("Azur.Gameplay.Table.TDHomeExchangeItem", "get_itemId", "System.Int32"), config));
+                    } catch (...) {}
+                    if (auto resIt = reservedByItem.find(itemId); resIt != reservedByItem.end() && resIt->second > 0) {
+                        const int kept = std::min(have, resIt->second);
+                        sellable = have - kept;
+                        resIt->second -= kept;
+                    }
+                }
+                if (sellable <= 0) continue;
                 auto maximum = r.Value<int>(r.Invoke(r.Method("Lens.Gameplay.UI.Home.HomeStoreModule_Exchange", "GetMaxAddableNum", "System.Int32", {kBag}), exchange, {r.Api().v1.il2cpp_object_unbox(item)}));
-                auto amount = std::min(have, maximum);
+                auto amount = std::min(sellable, maximum);
                 if (amount <= 0) continue;
                 // A null callback is valid; never retain a managed callback without a GC root.
                 r.Invoke(r.Method("Lens.Gameplay.UI.Home.HomeStoreModule_Exchange", "ReqAddExchangeBoxItem", "System.Void", {"System.Int32", "System.Int32", "System.Int32", "System.Action"}), exchange, {&id, &amount, &guid, static_cast<Object*>(nullptr)});
@@ -493,14 +692,23 @@ CabbirdStatusV1 CABBIRD_CALL GameWork(void* raw, const CabbirdIl2CppApiV2* api) 
             if (farm) c.farmRequested.store(true);
         }
         if (c.sellScanRequest.exchange(false)) PollSell(runtime, c);
+        if (c.orderScanRequest.exchange(false)) PollOrders(runtime, c, true);
+        ProcessOrders(runtime, c);
         ProcessSell(runtime, c, settings);
         {
-            std::string notice;
-            { std::scoped_lock lock(c.mutex); notice = c.sellNotice; }
+            std::string notice, orderNote;
+            { std::scoped_lock lock(c.mutex); notice = c.sellNotice; orderNote = c.orderNotice; }
             if (notice != c.lastSellNotice) {
                 c.lastSellNotice = notice;
                 if (c.core && !notice.empty()) {
                     const auto message = "HomeAutomation: " + notice;
+                    c.core->log(c.core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(message));
+                }
+            }
+            if (orderNote != c.lastOrderNotice) {
+                c.lastOrderNotice = orderNote;
+                if (c.core && !orderNote.empty()) {
+                    const auto message = "HomeAutomation: " + orderNote;
                     c.core->log(c.core->user, CABBIRD_CORE_LOG_LEVEL_V1_INFO, StringView(message));
                 }
             }
@@ -788,11 +996,13 @@ void CABBIRD_CALL Update(void* raw, double delta) noexcept {
         const bool voiceChanged = c.voiceRevision.load() != c.voiceHandled.load();
         if (!active && !c.visible.load() && !c.collectRequested.load() && !c.farmRequested.load() &&
             !c.inventoryRequested.load() && !voiceChanged && !c.sellRequest.load() && !c.sellRunning.load() &&
+            !c.orderAutoSubmit.load() && !c.orderScanRequest.load() && !c.orderSubmitRequest.load() &&
+            !c.orderSubmitting.load() &&
             !c.clearWarehouseRequested.load() && !c.clearBusy.load() && !c.applyBusy.load() && !c.applyWarehouseRequested.load()) return;
         const auto now = std::chrono::steady_clock::now();
         if (now < c.next) return;
         const bool warehouseBusy = c.applyBusy.load() || c.clearBusy.load();
-        c.next = now + (c.sellRunning.load() ? std::chrono::milliseconds(60)
+        c.next = now + ((c.sellRunning.load() || c.orderSubmitting.load()) ? std::chrono::milliseconds(60)
                                              : warehouseBusy ? std::chrono::milliseconds(kWarehouseRequestGapMs)
                                                              : std::chrono::milliseconds(400));
         static_cast<void>(c.il2cpp->with_runtime_v2(c.il2cpp->user, GameWork, &c));
@@ -807,6 +1017,10 @@ CabbirdStatusV1 CABBIRD_CALL Cleanup(void* raw) noexcept {
         const bool holds = c.hotkeys.ReleaseHolds();
         c.collectRequested.store(false); c.farmRequested.store(false); c.inventoryRequested.store(false); c.sellRequest.store(false); c.sellRunning.store(false);
         c.sellScanRequest.store(false);
+        c.orderScanRequest.store(false); c.orderSubmitRequest.store(false); c.orderSubmitting.store(false);
+        c.orderInitialScanned.store(false);
+        c.orderPendingGuid = 0; c.orderSubmittedCount = 0;
+        c.orderNext = c.orderDeadline = c.orderLastBoardReq = c.orderAutoNextPoll = {};
         c.clearWarehouseRequested.store(false);
         c.clearBusy.store(false);
         c.applyWarehouseRequested.store(false);
@@ -823,6 +1037,9 @@ CabbirdStatusV1 CABBIRD_CALL Cleanup(void* raw) noexcept {
             c.sellPhase = 0;
             c.sellNext = c.sellDeadline = c.sellCloseUntil = {};
             c.sellNotice.clear();
+            c.orderNotice.clear();
+            c.orderBoard = {};
+            c.orderValid = false;
         }
         const bool hooks = c.mute.Stop();
         const bool voiceHooks = c.voiceMute.Stop();
@@ -842,7 +1059,87 @@ void DrawSellSection(const CabbirdUiServiceV1* ui, Context& c) {
     std::vector<cabbird::plugins::home::SellEntry> items;
     std::string notice;
     bool valid;
-    { std::scoped_lock lock(c.mutex); settings = c.settings; items = c.sellItems; notice = c.sellNotice; valid = c.sellValid; }
+    cabbird::plugins::home_orders::DemandBoard orderBoard;
+    std::string orderNotice;
+    bool orderValid;
+    {
+        std::scoped_lock lock(c.mutex);
+        settings = c.settings;
+        items = c.sellItems;
+        notice = c.sellNotice;
+        valid = c.sellValid;
+        orderBoard = c.orderBoard;
+        orderNotice = c.orderNotice;
+        orderValid = c.orderValid;
+    }
+    if (!orderValid && !c.orderInitialScanned.exchange(true)) {
+        c.orderScanRequest.store(true);
+    }
+
+    // Today's high-priority demand orders
+    ui->text(ui->user, StringView(c.text.Text("order.title", "Today's demand orders")));
+    const bool orderBusy = c.orderSubmitting.load();
+    const bool oneClickActive = c.workshop.IsDemandCraftingActive() && c.orderAutoSubmit.load();
+    if (!oneClickActive) {
+        if (ui->button_enabled(ui->user, StringView(c.text.Text("order.one_click_start", "Auto-craft & submit demand orders")), 0, 0, !orderBusy)) {
+            c.orderAutoSubmit.store(true);
+            SaveOrderConfig(c);
+            c.orderScanRequest.store(true);
+            c.workshop.StartDemandGoods();
+        }
+    } else {
+        if (ui->button_enabled(ui->user, StringView(c.text.Text("order.one_click_stop", "Stop auto-craft & submit")), 0, 0, true)) {
+            c.orderAutoSubmit.store(false);
+            SaveOrderConfig(c);
+            c.workshop.StopDemandGoods();
+        }
+    }
+    if (ui->same_line) ui->same_line(ui->user, 0, 8.f);
+    if (ui->button_enabled(ui->user, StringView(c.text.Text("order.scan", "Refresh demand orders")), 0, 0, !orderBusy))
+        c.orderScanRequest.store(true);
+    int readyCount = 0;
+    for (const auto& o : orderBoard.orders) if (o.Ready()) ++readyCount;
+    if (ui->same_line) ui->same_line(ui->user, 0, 8.f);
+    if (ui->button_enabled(ui->user, StringView(c.text.Text("order.submit", "Submit ready orders")), 0, 0,
+            orderValid && readyCount > 0 && !orderBusy))
+        c.orderSubmitRequest.store(true);
+
+    std::int32_t autoSub = c.orderAutoSubmit.load() ? 1 : 0;
+    if (ui->checkbox(ui->user, StringView(c.text.Text("order.auto_submit", "Auto-submit completed demand orders")), &autoSub)) {
+        c.orderAutoSubmit.store(autoSub != 0);
+        SaveOrderConfig(c);
+    }
+    std::int32_t reserveGoods = c.orderReserveGoods.load() ? 1 : 0;
+    if (ui->checkbox(ui->user, StringView(c.text.Text("order.reserve_goods", "Reserve demand order quantities during regular sell")), &reserveGoods)) {
+        c.orderReserveGoods.store(reserveGoods != 0);
+        SaveOrderConfig(c);
+    }
+    std::int32_t autoSubMat = c.workshop.AutoSubMaterials() ? 1 : 0;
+    if (ui->checkbox(ui->user, StringView(c.text.Text("workshop.goods.auto_sub_materials", "Auto-craft missing intermediate materials")), &autoSubMat)) {
+        c.workshop.SetAutoSubMaterials(autoSubMat != 0);
+    }
+    if (!orderNotice.empty()) ui->text(ui->user, StringView(orderNotice));
+    if (orderValid && !orderBoard.orders.empty()) {
+        for (const auto& order : orderBoard.orders) {
+            std::string desc;
+            for (const auto& it : order.items) {
+                const std::string itemLabel = it.name.empty()
+                    ? (std::string(c.text.Text("sell.item_fallback_prefix", "Goods #")) + std::to_string(it.itemId))
+                    : it.name;
+                desc += (desc.empty() ? "" : " + ") + itemLabel + " " +
+                    std::to_string(it.have) + "/" + std::to_string(it.need);
+            }
+            const auto stateLabel = order.Done()
+                ? c.text.Text("order.state.done", "Done")
+                : (order.Ready() ? c.text.Text("order.state.ready", "Ready")
+                                 : c.text.Text("order.state.short", "Short"));
+            const auto rewardStr = std::to_string(order.coinReward);
+            const std::string_view rowArgs[]{stateLabel, desc, rewardStr};
+            const auto line = c.text.Format("order.row", "[{0}] {1}  +{2}", rowArgs);
+            ui->text(ui->user, StringView(line));
+        }
+    }
+
     ui->separator(ui->user);
     ui->text(ui->user, StringView(c.text.Text("sell.title", "Auto sell goods")));
     if (ui->button_enabled(ui->user, StringView(c.text.Text("sell.scan", "Scan sellable goods")), 0, 0, !c.sellRunning.load()))
@@ -1276,6 +1573,15 @@ CabbirdStatusV1 CABBIRD_CALL Load(const CabbirdHostApiV1* host, void** output) n
         configured = c->voiceConfig.Bind(host, "home-automation-harvest-voice", ObjectSchema({{"mute", boolean}}));
         if (!Succeeded(configured)) return configured;
         try { if (const auto saved = c->voiceConfig.Read()) c->voiceSetting.store(saved->at("mute").get<bool>()); } catch (...) {}
+        configured = c->orderConfig.Bind(host, "home-automation-demand-orders", ObjectSchema({
+            {"autoSubmit", boolean}, {"reserveGoods", boolean}}));
+        if (!Succeeded(configured)) return configured;
+        try {
+            if (const auto saved = c->orderConfig.Read()) {
+                c->orderAutoSubmit.store(saved->at("autoSubmit").get<bool>());
+                c->orderReserveGoods.store(saved->at("reserveGoods").get<bool>());
+            }
+        } catch (...) {}
         const auto hookService = Query<CabbirdUnityMethodHookServiceV1>(host, CABBIRD_UNITY_METHOD_HOOK_SERVICE_V1_ID);
         c->mute.Bind(hookService);
         c->voiceMute.Bind(hookService);
@@ -1346,9 +1652,10 @@ CabbirdStatusV1 CABBIRD_CALL Stop(void* raw, std::uint32_t) noexcept {
         const bool saved = c.config.Stop();
         const bool muteSaved = c.muteConfig.Stop();
         const bool voiceSaved = c.voiceConfig.Stop();
+        const bool orderSaved = c.orderConfig.Stop();
         const bool millSaved = c.mill.Stop();
         const bool workshopSaved = c.workshop.Stop();
-        if (c.initialized || !careStopped || !hotkeysSaved || !saved || !muteSaved || !voiceSaved || !millSaved || !workshopSaved) return Status(CABBIRD_STATUS_V1_FAILED);
+        if (c.initialized || !careStopped || !hotkeysSaved || !saved || !muteSaved || !voiceSaved || !orderSaved || !millSaved || !workshopSaved) return Status(CABBIRD_STATUS_V1_FAILED);
         if (c.cleanup.id) {
             const auto status = c.lifecycle->unregister_stop_cleanup(c.lifecycle->user, c.cleanup);
             if (!Succeeded(status) && status.code != CABBIRD_STATUS_V1_NOT_FOUND) return status;
