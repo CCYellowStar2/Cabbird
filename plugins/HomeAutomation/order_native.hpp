@@ -9,6 +9,7 @@
 #include <chrono>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -59,12 +60,42 @@ struct DemandOrder {
 struct DemandBoard {
     bool valid{};
     bool needRefresh{};
+    bool complete{};
     std::uint32_t startTime{};
     std::uint32_t endTime{};
     std::vector<DemandOrder> orders;
     // Total required quantity per common itemId across all Unfinished orders.
     std::map<int, int> neededByItem;
+
+    // True only when the board is valid, not expired/stale, and fully parsed.
+    [[nodiscard]] bool CanReserveForSell() const noexcept {
+        return valid && !needRefresh && complete;
+    }
 };
+
+struct SellReservePlan {
+    bool allowed{};
+    std::map<int, int> remainingReserved;
+};
+
+[[nodiscard]] inline SellReservePlan PrepareSellReservation(
+    bool reserveEnabled, const DemandBoard* board) {
+    if (!reserveEnabled) return {true, {}};
+    if (!board || !board->CanReserveForSell()) return {false, {}};
+    return {true, board->neededByItem};
+}
+
+[[nodiscard]] inline int ComputeSellableQuantity(
+    int have, std::optional<int> itemId, std::map<int, int>& remainingReserved) {
+    if (have <= 0) return 0;
+    if (remainingReserved.empty()) return have;
+    if (!itemId || *itemId <= 0) return 0;
+    auto it = remainingReserved.find(*itemId);
+    if (it == remainingReserved.end() || it->second <= 0) return have;
+    const int kept = std::min(have, it->second);
+    it->second -= kept;
+    return have - kept;
+}
 
 inline Object* OrderModule(Runtime& r) {
     auto* store = r.Invoke(r.Method(mill::HomeStore, "GetStore", mill::HomeStore, {}, true));
@@ -93,7 +124,7 @@ inline DemandBoard ReadDemandBoard(Runtime& r, bool requestIfStale = false,
     try {
         board.needRefresh = r.Value<bool>(mill::Call(r, data, "get_NeedReqData", "System.Boolean"));
     } catch (...) {
-        board.needRefresh = false;
+        board.needRefresh = true;
     }
 
     if (requestIfStale && (!board.valid || board.needRefresh)) {
@@ -137,9 +168,13 @@ inline DemandBoard ReadDemandBoard(Runtime& r, bool requestIfStale = false,
     }
     const auto* getCond = r.TryMethod(kOrderData, "GetConditionList", kRewardList);
     const auto* getReward = r.TryMethod(kOrderData, "GetRewardList", kRewardList, {"System.Boolean"});
+    bool complete = (getCond != nullptr);
 
     for (auto* entry : r.Items(list, 64)) {
-        if (!entry) continue;
+        if (!entry) {
+            complete = false;
+            continue;
+        }
         DemandOrder order;
         try {
             order.guid = r.Read<std::uint32_t>(entry, "guid", "System.UInt32");
@@ -149,31 +184,52 @@ inline DemandBoard ReadDemandBoard(Runtime& r, bool requestIfStale = false,
             else if (rawState == stateFinished) order.status = OrderStatus::Finished;
             else if (rawState == stateGetReward) order.status = OrderStatus::Claimed;
         } catch (...) {
+            complete = false;
             continue;
         }
-        if (order.guid == 0) continue;
+        if (order.guid == 0) {
+            complete = false;
+            continue;
+        }
+        if (order.status == OrderStatus::Unknown) {
+            complete = false;
+        }
 
         if (getCond) {
             try {
                 auto* conds = r.Invoke(getCond, entry);
-                for (auto* cond : r.Items(conds, 16)) {
-                    if (!cond) continue;
-                    DemandItem item;
-                    item.itemType = r.Read<std::int32_t>(cond, "itemType", "System.Int32");
-                    item.itemId = r.Read<std::int32_t>(cond, "itemId", "System.Int32");
-                    item.need = r.Read<std::int32_t>(cond, "itemNum", "System.Int32");
-                    if (item.itemId <= 0 || item.need <= 0) continue;
-                    item.have = OrderItemHave(r, bag, item.itemType, item.itemId);
-                    item.name = mill::ItemName(r, item.itemId);
-                    if (order.Unclaimed() && item.itemType == 3) {
-                        const std::int64_t sum =
-                            static_cast<std::int64_t>(board.neededByItem[item.itemId]) + item.need;
-                        board.neededByItem[item.itemId] =
-                            static_cast<int>(std::min<std::int64_t>(sum, INT32_MAX));
+                if (!conds) {
+                    if (order.Unclaimed()) complete = false;
+                } else {
+                    for (auto* cond : r.Items(conds, 16)) {
+                        if (!cond) {
+                            if (order.Unclaimed()) complete = false;
+                            continue;
+                        }
+                        DemandItem item;
+                        item.itemType = r.Read<std::int32_t>(cond, "itemType", "System.Int32");
+                        item.itemId = r.Read<std::int32_t>(cond, "itemId", "System.Int32");
+                        item.need = r.Read<std::int32_t>(cond, "itemNum", "System.Int32");
+                        if (item.itemId <= 0 || item.need <= 0) {
+                            if (order.Unclaimed()) complete = false;
+                            continue;
+                        }
+                        try {
+                            item.have = OrderItemHave(r, bag, item.itemType, item.itemId);
+                            item.name = mill::ItemName(r, item.itemId);
+                        } catch (...) {}
+                        if (order.Unclaimed() && item.itemType == 3) {
+                            const std::int64_t sum =
+                                static_cast<std::int64_t>(board.neededByItem[item.itemId]) + item.need;
+                            board.neededByItem[item.itemId] =
+                                static_cast<int>(std::min<std::int64_t>(sum, INT32_MAX));
+                        }
+                        order.items.push_back(std::move(item));
                     }
-                    order.items.push_back(std::move(item));
                 }
-            } catch (...) {}
+            } catch (...) {
+                complete = false;
+            }
         }
 
         if (getReward) {
@@ -193,6 +249,7 @@ inline DemandBoard ReadDemandBoard(Runtime& r, bool requestIfStale = false,
 
         board.orders.push_back(std::move(order));
     }
+    board.complete = complete;
     return board;
 }
 

@@ -309,6 +309,7 @@
     "sell.notice.list_failed_short": "讀取出售列表失敗",
     "sell.notice.pick_goods": "請先勾選要出售的貨物",
     "sell.notice.not_ready": "貨品出售資料尚未就緒，請稍後再試",
+    "sell.notice.order_reserve_unavailable": "需求訂單板未就緒或已過期，已跳過本次出售以保護交單商品",
     "sell.notice.none_addable": "沒有可加入出售箱的已勾選貨物（可能已達出售上限或已售罄）",
     "sell.notice.adding": "已請求把 {0} 種 / {1} 件貨物加入出售箱，等待回包…",
     "sell.notice.add_failed": "填寫出售箱失敗：{0}",

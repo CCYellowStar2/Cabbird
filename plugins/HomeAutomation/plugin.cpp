@@ -563,12 +563,29 @@ void ProcessSell(cabbird::plugins::native::Runtime& r, Context& c, const Setting
             }
             auto* exchange = Call(r, store, "get_ExchangeModule", "Lens.Gameplay.UI.Home.HomeStoreModule_Exchange");
             auto* all = Call(r, exchange, "GetAllExchangeItem", "System.Collections.Generic.List<Lens.Gameplay.UI.Home.HomeExchangeBagItemData>");
-            std::map<int, int> reservedByItem;
-            if (c.orderReserveGoods.load()) {
+            const bool reserveEnabled = c.orderReserveGoods.load();
+            std::optional<cabbird::plugins::home_orders::DemandBoard> reserveBoard;
+            if (reserveEnabled) {
                 try {
-                    reservedByItem = cabbird::plugins::home_orders::ReadDemandBoard(r, false).neededByItem;
+                    reserveBoard = cabbird::plugins::home_orders::ReadDemandBoard(
+                        r, true, &c.orderLastBoardReq);
                 } catch (...) {}
             }
+            auto reservePlan = cabbird::plugins::home_orders::PrepareSellReservation(
+                reserveEnabled, reserveBoard ? &*reserveBoard : nullptr);
+            if (!reservePlan.allowed) {
+                c.sellNext = now + std::chrono::milliseconds(500);
+                std::scoped_lock lock(c.mutex);
+                if (reserveBoard) {
+                    c.orderBoard = *reserveBoard;
+                    c.orderValid = c.orderBoard.valid;
+                }
+                c.sellNotice = c.text.Text(
+                    "sell.notice.order_reserve_unavailable",
+                    "Demand order board is unavailable or stale; skipped selling to protect reserved goods");
+                return;
+            }
+            auto& reservedByItem = reservePlan.remainingReserved;
             constexpr const char* kBag = "Lens.Gameplay.UI.Home.HomeExchangeBagItemData";
             int chosenCount = 0;
             int requested = 0;
@@ -579,9 +596,8 @@ void ProcessSell(cabbird::plugins::native::Runtime& r, Context& c, const Setting
                 auto have = r.Read<int>(item, "num", "System.Int32");
                 if (have <= 0) continue;
                 if (std::find(settings.sellGoods.begin(), settings.sellGoods.end(), id) == settings.sellGoods.end()) continue;
-                int sellable = have;
+                std::optional<int> itemId;
                 if (!reservedByItem.empty()) {
-                    int itemId = 0;
                     try {
                         auto* cls = r.Class(kBag);
                         auto* field = r.Field(cls, "config", "Azur.Gameplay.Table.TDHomeExchangeItem");
@@ -590,12 +606,9 @@ void ProcessSell(cabbird::plugins::native::Runtime& r, Context& c, const Setting
                         r.Api().v1.il2cpp_field_get_value(item, field, payload);
                         itemId = r.Value<int>(r.Invoke(r.Method("Azur.Gameplay.Table.TDHomeExchangeItem", "get_itemId", "System.Int32"), config));
                     } catch (...) {}
-                    if (auto resIt = reservedByItem.find(itemId); resIt != reservedByItem.end() && resIt->second > 0) {
-                        const int kept = std::min(have, resIt->second);
-                        sellable = have - kept;
-                        resIt->second -= kept;
-                    }
                 }
+                const int sellable = cabbird::plugins::home_orders::ComputeSellableQuantity(
+                    have, itemId, reservedByItem);
                 if (sellable <= 0) continue;
                 auto maximum = r.Value<int>(r.Invoke(r.Method("Lens.Gameplay.UI.Home.HomeStoreModule_Exchange", "GetMaxAddableNum", "System.Int32", {kBag}), exchange, {r.Api().v1.il2cpp_object_unbox(item)}));
                 auto amount = std::min(sellable, maximum);
