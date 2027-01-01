@@ -942,6 +942,7 @@ private:
         auto* dict = r_.Ref(mgr, "m_ChestDic", "@ref");
         if (!dict) return 0;
         std::uint32_t firstBoxId = 0;
+        bool sawOwnerDungeonId = false;
         for (auto* chestObj : r_.Items(dict, 32)) {
             if (!chestObj) continue;
             try {
@@ -951,11 +952,12 @@ private:
                 if (auto* data = r_.Ref(chestObj, "data", "@ref")) {
                     const auto ownerDid =
                         r_.Read<std::int32_t>(data, "ownerDungeonId", "System.Int32");
+                    if (ownerDid > 0) sawOwnerDungeonId = true;
                     if (dungeonId > 0 && ownerDid == dungeonId) return boxId;
                 }
             } catch (...) {}
         }
-        return firstBoxId;
+        return (dungeonId > 0 && sawOwnerDungeonId) ? 0 : firstBoxId;
     }
 
     std::vector<Object*> SnapshotList(Object* list, std::int32_t maxCount = 128) {

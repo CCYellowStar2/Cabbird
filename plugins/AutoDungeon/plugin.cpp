@@ -237,9 +237,10 @@ struct Context {
 
     std::mutex mutex;
     Settings settings;
-    std::vector<MaterialCategory> catalog;
-    bool hasStamina{};
-    std::int64_t stamina{};
+    std::shared_ptr<const std::vector<MaterialCategory>> catalog{
+        std::make_shared<const std::vector<MaterialCategory>>()};
+    std::atomic<bool> hasStamina{false};
+    std::atomic<std::int64_t> stamina{0};
     std::uint32_t runsCompleted{};
     std::uint64_t staminaSpent{};
     Phase phase{Phase::Idle};
@@ -280,6 +281,8 @@ struct Context {
     int fightReanchorCount{};
     bool claimSent{};
     bool claimTeleportTried{};
+    int claimChestMissingTicks{};
+    Clock::time_point lastClaimAttempt{};
     std::uint32_t claimBoxId{};
     std::uint32_t claimTimes{};
     std::uint32_t claimBeforeNum{};
@@ -323,6 +326,8 @@ void SetPhaseLocked(Context& c, Phase next, Clock::time_point now) {
     } else if (next == Phase::ClaimReward) {
         c.claimSent = false;
         c.claimTeleportTried = false;
+        c.claimChestMissingTicks = 0;
+        c.lastClaimAttempt = {};
     } else if (next == Phase::Restart) {
         c.restartSent = false;
     } else if (next == Phase::WaitRestart) {
@@ -345,12 +350,13 @@ void StopRunLocked(Context& c, std::string message, bool isError) {
 }
 
 void NormalizeSelectionLocked(Context& c) {
-    if (c.catalog.empty()) return;
-    auto catIt = std::find_if(c.catalog.begin(), c.catalog.end(), [&](const MaterialCategory& cat) {
+    if (!c.catalog || c.catalog->empty()) return;
+    const auto& catalog = *c.catalog;
+    auto catIt = std::find_if(catalog.begin(), catalog.end(), [&](const MaterialCategory& cat) {
         return cat.tagId == c.settings.selectedTagId;
     });
-    if (catIt == c.catalog.end()) {
-        catIt = c.catalog.begin();
+    if (catIt == catalog.end()) {
+        catIt = catalog.begin();
         c.settings.selectedTagId = catIt->tagId;
     }
     auto typeIt = std::find_if(catIt->types.begin(), catIt->types.end(),
@@ -372,7 +378,8 @@ void NormalizeSelectionLocked(Context& c) {
 }
 
 std::optional<MaterialDifficulty> FindSelectedLocked(const Context& c) {
-    for (const auto& cat : c.catalog) {
+    if (!c.catalog) return {};
+    for (const auto& cat : *c.catalog) {
         for (const auto& grp : cat.types) {
             for (const auto& diff : grp.difficulties) {
                 if (diff.materialId == c.settings.selectedMaterialId) return diff;
@@ -516,13 +523,13 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
     }
 
     bool catalogEmpty{};
+    if (live.hasStamina) {
+        c.stamina.store(live.stamina, std::memory_order_release);
+        c.hasStamina.store(true, std::memory_order_release);
+    }
     {
         std::scoped_lock lk(c.mutex);
-        if (live.hasStamina) {
-            c.hasStamina = true;
-            c.stamina = live.stamina;
-        }
-        catalogEmpty = c.catalog.empty();
+        catalogEmpty = !c.catalog || c.catalog->empty();
         c.devDiag = "multi=" + std::to_string(live.inMultiDungeon ? 1 : 0) +
             " did=" + std::to_string(live.dungeonId) +
             " stage=" + std::to_string(live.serverStage) +
@@ -536,8 +543,10 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
         if (live.worldReady && !live.inLoading) {
             auto scanned = bridge.ScanMaterialCatalog();
             if (!scanned.empty()) {
+                auto shared = std::make_shared<const std::vector<MaterialCategory>>(
+                    std::move(scanned));
                 std::scoped_lock lk(c.mutex);
-                c.catalog = std::move(scanned);
+                c.catalog = std::move(shared);
                 NormalizeSelectionLocked(c);
             }
         }
@@ -573,7 +582,8 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
             return;
         }
         const auto needed = RequiredStaminaForNextRun(target->stamina, c.settings);
-        const auto avail = live.hasStamina ? live.stamina : c.stamina;
+        const auto avail = live.hasStamina
+            ? live.stamina : c.stamina.load(std::memory_order_acquire);
         if (avail - static_cast<std::int64_t>(c.settings.reserveStamina) < needed) {
             const std::array<std::string_view, 3> args{
                 std::to_string(avail), std::to_string(needed),
@@ -684,7 +694,8 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
                     }
                 }
                 std::scoped_lock lk(c.mutex);
-                c.staminaAtRunStart = live.hasStamina ? live.stamina : c.stamina;
+                c.staminaAtRunStart = live.hasStamina
+                    ? live.stamina : c.stamina.load(std::memory_order_acquire);
                 SetPhaseLocked(c, live.isWin ? Phase::WaitChest : Phase::Activate, now);
                 return;
             }
@@ -952,7 +963,8 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
             return;
         }
         if (live.activeChestBoxId > 0 && elapsed >= 0.4) {
-            const auto avail = live.hasStamina ? live.stamina : c.stamina;
+            const auto avail = live.hasStamina
+            ? live.stamina : c.stamina.load(std::memory_order_acquire);
             const auto times = ComputeClaimTimes(avail, target.stamina, settings);
             if (times == 0) {
                 std::scoped_lock lk(c.mutex);
@@ -986,8 +998,15 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
     }
 
     case Phase::ClaimReward: {
-        if (live.isChestOpened || live.rewardClaimedNum > c.claimBeforeNum ||
-            (c.claimSent && live.activeChestBoxId == 0 && elapsed >= 0.6)) {
+        const bool staminaDropped = live.hasStamina && live.stamina < c.staminaBeforeClaim;
+        if (c.claimSent && live.activeChestBoxId == 0) {
+            ++c.claimChestMissingTicks;
+        } else {
+            c.claimChestMissingTicks = 0;
+        }
+        const bool chestConfirmedGone = c.claimSent && live.activeChestBoxId == 0 &&
+            elapsed >= 0.6 && (staminaDropped || c.claimChestMissingTicks >= 6);
+        if (live.isChestOpened || live.rewardClaimedNum > c.claimBeforeNum || chestConfirmedGone) {
             std::scoped_lock lk(c.mutex);
             ++c.runsCompleted;
             if (live.hasStamina && c.staminaBeforeClaim > live.stamina) {
@@ -998,27 +1017,37 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
             SetPhaseLocked(c, Phase::PostClaim, now);
             return;
         }
-        if (!c.claimSent) {
-            c.claimSent = true;
-            try {
-                bridge.SendStaminaBoxGet(c.claimBoxId, c.claimTimes);
-                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
-                    "AutoDungeon: sent CSProtoStaminaBoxGet boxId=" + std::to_string(c.claimBoxId) +
-                    " times=" + std::to_string(c.claimTimes));
-            } catch (const std::exception& e) {
-                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
-                    std::string("AutoDungeon claim error: ") + e.what());
+        if (!c.claimSent && !staminaDropped) {
+            if (c.lastClaimAttempt == Clock::time_point{} ||
+                ElapsedSec(c.lastClaimAttempt, now) >= 1.0) {
+                c.lastClaimAttempt = now;
+                try {
+                    if (bridge.SendStaminaBoxGet(c.claimBoxId, c.claimTimes)) {
+                        c.claimSent = true;
+                        Log(c, CABBIRD_CORE_LOG_LEVEL_V1_INFO,
+                            "AutoDungeon: sent CSProtoStaminaBoxGet boxId=" +
+                                std::to_string(c.claimBoxId) +
+                            " times=" + std::to_string(c.claimTimes));
+                    }
+                } catch (const std::exception& e) {
+                    Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+                        std::string("AutoDungeon claim error: ") + e.what());
+                }
             }
             return;
         }
         if (!c.claimTeleportTried && elapsed >= 2.5) {
             c.claimTeleportTried = true;
-            if (const auto pos = bridge.FindDungeonChestPosition()) {
-                RequestMoveTo(c, bridge, *pos);
+            if (!staminaDropped && live.activeChestBoxId != 0) {
+                if (const auto pos = bridge.FindDungeonChestPosition()) {
+                    RequestMoveTo(c, bridge, *pos);
+                }
+                try {
+                    if (bridge.SendStaminaBoxGet(c.claimBoxId, c.claimTimes)) {
+                        c.claimSent = true;
+                    }
+                } catch (...) {}
             }
-            try {
-                bridge.SendStaminaBoxGet(c.claimBoxId, c.claimTimes);
-            } catch (...) {}
             return;
         }
         if (elapsed >= 10.0) {
@@ -1067,7 +1096,8 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
             return;
         }
 
-        const auto avail = live.hasStamina ? live.stamina : c.stamina;
+        const auto avail = live.hasStamina
+            ? live.stamina : c.stamina.load(std::memory_order_acquire);
         const auto needed = RequiredStaminaForNextRun(target.stamina, settings);
         if (avail - static_cast<std::int64_t>(settings.reserveStamina) < needed) {
             std::scoped_lock lk(c.mutex);
@@ -1128,7 +1158,8 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
                     }
                 }
                 std::scoped_lock lk(c.mutex);
-                c.staminaAtRunStart = live.hasStamina ? live.stamina : c.stamina;
+                c.staminaAtRunStart = live.hasStamina
+                    ? live.stamina : c.stamina.load(std::memory_order_acquire);
                 SetPhaseLocked(c, Phase::Activate, now);
                 return;
             }
@@ -1270,9 +1301,9 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* uiArg) noexcept {
         if (!visible) return;
 
         Settings s{};
-        std::vector<MaterialCategory> catalog;
-        bool hasStamina{};
-        std::int64_t stamina{};
+        std::shared_ptr<const std::vector<MaterialCategory>> catalogPtr;
+        const bool hasStamina = c.hasStamina.load(std::memory_order_acquire);
+        const std::int64_t stamina = c.stamina.load(std::memory_order_acquire);
         std::uint32_t runsCompleted{};
         std::uint64_t staminaSpent{};
         Phase phase{};
@@ -1281,15 +1312,15 @@ void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* uiArg) noexcept {
         {
             std::scoped_lock lk(c.mutex);
             s = c.settings;
-            catalog = c.catalog;
-            hasStamina = c.hasStamina;
-            stamina = c.stamina;
+            catalogPtr = c.catalog;
             runsCompleted = c.runsCompleted;
             staminaSpent = c.staminaSpent;
             phase = c.phase;
             notice = c.noticeText;
             devDiag = c.devDiag;
         }
+        const std::vector<MaterialCategory> emptyCatalog;
+        const auto& catalog = catalogPtr ? *catalogPtr : emptyCatalog;
         const bool isRunning = c.running.load(std::memory_order_acquire);
         bool changed = false;
 
