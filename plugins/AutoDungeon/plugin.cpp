@@ -274,6 +274,10 @@ struct Context {
 
     bool enterSent{};
     int activateAttemptCount{};
+    bool activateTeleported{};
+    bool dungeonUsesStartTrigger{};
+    std::optional<Vec3> lastStartTriggerPos;
+    int fightReanchorCount{};
     bool claimSent{};
     bool claimTeleportTried{};
     std::uint32_t claimBoxId{};
@@ -310,10 +314,12 @@ void SetPhaseLocked(Context& c, Phase next, Clock::time_point now) {
         c.enemyTracks.clear();
     } else if (next == Phase::Activate) {
         c.activateAttemptCount = 0;
+        c.activateTeleported = false;
         c.lastActivateAttempt = {};
         c.enemyTracks.clear();
     } else if (next == Phase::Fight) {
         c.lastAuraTick = {};
+        c.fightReanchorCount = 0;
     } else if (next == Phase::ClaimReward) {
         c.claimSent = false;
         c.claimTeleportTried = false;
@@ -332,6 +338,8 @@ void StopRunLocked(Context& c, std::string message, bool isError) {
     c.running.store(false, std::memory_order_release);
     c.phase = Phase::Idle;
     c.exitToEnter = false;
+    c.dungeonUsesStartTrigger = false;
+    c.lastStartTriggerPos.reset();
     c.noticeText = std::move(message);
     c.noticeIsError = isError;
 }
@@ -390,6 +398,17 @@ std::int32_t RequiredStaminaForNextRun(std::int32_t cost, const Settings& s) {
     if (cost <= 0) return 0;
     if (s.rewardMultiplierMode == kMultAuto) return cost;
     return cost * std::clamp(s.rewardMultiplierMode, 1, 3);
+}
+
+std::optional<double> PlayerHorizontalDist(const Context& c, const Vec3& target) noexcept {
+    if (!c.player || !c.player->snapshot) return {};
+    CabbirdUnityPlayerSnapshotV1 snap{};
+    snap.struct_size = sizeof(snap);
+    if (!Succeeded(c.player->snapshot(c.player->user, &snap)) || snap.entity_id == 0) return {};
+    const double dx = snap.position[0] - target.x;
+    const double dz = snap.position[2] - target.z;
+    if (!std::isfinite(dx) || !std::isfinite(dz)) return {};
+    return std::hypot(dx, dz);
 }
 
 void RequestMoveTo(Context& c, Bridge& bridge, Vec3 pos) {
@@ -570,6 +589,8 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
         c.staminaAtRunStart = avail;
         c.wasInStory = false;
         c.lastStoryEnd = {};
+        c.dungeonUsesStartTrigger = false;
+        c.lastStartTriggerPos.reset();
         c.noticeText.clear();
         c.noticeIsError = false;
         c.running.store(true, std::memory_order_release);
@@ -646,12 +667,13 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
     }
 
     case Phase::WaitReady: {
+        if (live.hasStartTrigger) c.dungeonUsesStartTrigger = true;
         if (live.inMultiDungeon && !live.inLoading && live.ctrlValid) {
             if (c.readySince == Clock::time_point{}) {
                 c.readySince = now;
                 return;
             }
-            const double settleSec = live.hasStartTrigger ? 0.15 : 0.25;
+            const double settleSec = live.hasStartTrigger ? 0.25 : 0.50;
             if (ElapsedSec(c.readySince, now) >= settleSec) {
                 if (settings.combatMode == kCombatNativeAuto) {
                     try {
@@ -695,22 +717,59 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
             return;
         }
         if (!live.hasStartTrigger) {
-            const bool done = (c.activateAttemptCount > 0)
-                ? (ElapsedSec(c.lastActivateAttempt, now) >= 0.2)
-                : (elapsed >= 1.0);
-            if (done) {
+            if (c.activateAttemptCount > 0 || c.activateTeleported) {
+                if (ElapsedSec(c.lastActivateAttempt, now) >= 0.35) {
+                    std::scoped_lock lk(c.mutex);
+                    SetPhaseLocked(c, Phase::Fight, now);
+                }
+                return;
+            }
+            // If this dungeon used a start trigger on a previous round, never skip into Fight
+            // before the new round's trigger spawns (otherwise Aura can hit unactivated mobs
+            // from spawn and soft-lock the dungeon).
+            if (c.dungeonUsesStartTrigger) {
+                if (elapsed >= 15.0) {
+                    std::scoped_lock lk(c.mutex);
+                    StopRunLocked(c, c.text.Text("error.activate_timeout",
+                        "Timed out triggering combat start"), true);
+                }
+                return;
+            }
+            if (elapsed >= 2.5) {
                 std::scoped_lock lk(c.mutex);
                 SetPhaseLocked(c, Phase::Fight, now);
             }
             return;
         }
-        if (c.activateAttemptCount == 0 || ElapsedSec(c.lastActivateAttempt, now) >= 0.35) {
+        c.dungeonUsesStartTrigger = true;
+        if (!c.activateTeleported) {
+            c.activateTeleported = true;
             c.lastActivateAttempt = now;
-            const int attempt = c.activateAttemptCount++;
             try {
                 if (const auto pos = bridge.FindStartTriggerPosition()) {
+                    c.lastStartTriggerPos = *pos;
                     RequestMoveTo(c, bridge, *pos);
                 }
+            } catch (const std::exception& e) {
+                Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
+                    std::string("AutoDungeon activate teleport: ") + e.what());
+            }
+            return;
+        }
+        const double retryGap = (c.activateAttemptCount == 0) ? 0.30 : 0.45;
+        if (ElapsedSec(c.lastActivateAttempt, now) >= retryGap) {
+            c.lastActivateAttempt = now;
+            try {
+                if (const auto pos = bridge.FindStartTriggerPosition()) {
+                    c.lastStartTriggerPos = *pos;
+                    const auto dist = PlayerHorizontalDist(c, *pos);
+                    if (!dist || *dist > 6.0) {
+                        RequestMoveTo(c, bridge, *pos);
+                        // Wait one settle interval if a restart-spawn pulled the player back.
+                        if (dist && *dist > 12.0 && elapsed < 5.0) return;
+                    }
+                }
+                const int attempt = c.activateAttemptCount++;
                 bridge.TriggerStartInteract((attempt % 2) == 1);
             } catch (const std::exception& e) {
                 Log(c, CABBIRD_CORE_LOG_LEVEL_V1_WARNING,
@@ -757,6 +816,8 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
             return;
         }
         if (live.hasStartTrigger) {
+            c.aura.Stop(api);
+            c.dungeonUsesStartTrigger = true;
             std::scoped_lock lk(c.mutex);
             SetPhaseLocked(c, Phase::Activate, now);
             return;
@@ -785,11 +846,24 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
                 }
             }
         } else if (settings.combatMode == kCombatAura && c.auraReady) {
+            if (elapsed < 0.40) return;
             // Wait briefly after a boss intro cutscene finishes so server invulnerability drops.
             if (c.lastStoryEnd != Clock::time_point{} && ElapsedSec(c.lastStoryEnd, now) < 1.5)
                 return;
             if (ElapsedSec(c.lastAuraTick, now) >= settings.auraInterval) {
                 c.lastAuraTick = now;
+                // Never fire Aura from entrance spawn if a delayed restart-spawn pulled the player
+                // out of the arena; re-anchor to the known trigger position first.
+                if (c.lastStartTriggerPos) {
+                    if (const auto dist = PlayerHorizontalDist(c, *c.lastStartTriggerPos);
+                        dist && *dist > 25.0) {
+                        if (c.fightReanchorCount < 3) {
+                            ++c.fightReanchorCount;
+                            try { RequestMoveTo(c, bridge, *c.lastStartTriggerPos); } catch (...) {}
+                            return;
+                        }
+                    }
+                }
                 const auto enemies = bridge.ScanAliveEnemies(32);
                 if (enemies.empty()) return;
 
@@ -800,7 +874,7 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
                     // Ordinary mob stages: use native_aura::Aura::Pass directly for full-room
                     // AoE clearing (up to 20 targets per pass, full configured auraMaxHits).
                     native_aura::Options opts{};
-                    opts.radius = 200.f;
+                    opts.radius = 80.f;
                     opts.targets = 20;
                     opts.maxHits = settings.auraMaxHits;
                     opts.includeShiny = true;
@@ -1031,16 +1105,19 @@ void StepGame(Context& c, const CabbirdIl2CppApiV2& api) {
     }
 
     case Phase::WaitRestart: {
+        if (live.hasStartTrigger) c.dungeonUsesStartTrigger = true;
         if (live.inLoading || !live.ctrlValid || !live.isWin || !live.isChestOpened) {
             c.restartSawReset = true;
         }
+        const bool triggerReady =
+            !c.dungeonUsesStartTrigger || live.hasStartTrigger || elapsed >= 10.0;
         if (c.restartSawReset && live.inMultiDungeon && !live.inLoading && live.ctrlValid &&
-            !live.isWin && !live.isChestOpened) {
+            !live.isWin && !live.isChestOpened && !live.settlementOpen && triggerReady) {
             if (c.readySince == Clock::time_point{}) {
                 c.readySince = now;
                 return;
             }
-            const double settleSec = live.hasStartTrigger ? 0.15 : 0.25;
+            const double settleSec = live.hasStartTrigger ? 0.50 : 1.00;
             if (ElapsedSec(c.readySince, now) >= settleSec) {
                 if (settings.combatMode == kCombatNativeAuto) {
                     try {
@@ -1517,6 +1594,10 @@ CabbirdStatusV1 CABBIRD_CALL Stop(void* raw, std::uint32_t) noexcept {
             c.refreshRequested.store(false, std::memory_order_release);
             c.phase = Phase::Idle;
             c.exitToEnter = false;
+            c.dungeonUsesStartTrigger = false;
+            c.lastStartTriggerPos.reset();
+            c.activateTeleported = false;
+            c.fightReanchorCount = 0;
             c.wasInStory = false;
             c.lastStoryEnd = {};
             c.enemyTracks.clear();
