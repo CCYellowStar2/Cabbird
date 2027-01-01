@@ -469,6 +469,13 @@ void ProcessOrders(cabbird::plugins::native::Runtime& r, Context& c) {
             }
             std::scoped_lock lock(c.mutex);
             c.orderNotice = c.text.Text("order.notice.submit_failed", "Demand order submission failed");
+        } catch (...) {
+            c.orderPendingGuid = 0;
+            c.orderSubmittedCount = 0;
+            c.orderSubmitting.store(false);
+            c.orderNext = now + std::chrono::seconds(3);
+            std::scoped_lock lock(c.mutex);
+            c.orderNotice = c.text.Text("order.notice.submit_failed", "Demand order submission failed");
         }
         return;
     }
@@ -528,6 +535,8 @@ void ProcessOrders(cabbird::plugins::native::Runtime& r, Context& c) {
         c.orderValid = c.orderBoard.valid;
         if (!notice.empty()) c.orderNotice = std::move(notice);
     } catch (const std::exception& e) {
+        c.orderPendingGuid = 0;
+        c.orderSubmittedCount = 0;
         c.orderSubmitting.store(false);
         c.orderAutoNextPoll = now + std::chrono::seconds(c.workshop.IsDemandCraftingActive() ? 2 : 3);
         c.orderNext = now + std::chrono::seconds(2);
@@ -535,6 +544,14 @@ void ProcessOrders(cabbird::plugins::native::Runtime& r, Context& c) {
             const auto msg = std::string("HomeAutomation: order submit failed: ") + e.what();
             c.core->log(c.core->user, CABBIRD_CORE_LOG_LEVEL_V1_WARNING, StringView(msg));
         }
+        std::scoped_lock lock(c.mutex);
+        c.orderNotice = c.text.Text("order.notice.submit_failed", "Demand order submission failed");
+    } catch (...) {
+        c.orderPendingGuid = 0;
+        c.orderSubmittedCount = 0;
+        c.orderSubmitting.store(false);
+        c.orderAutoNextPoll = now + std::chrono::seconds(c.workshop.IsDemandCraftingActive() ? 2 : 3);
+        c.orderNext = now + std::chrono::seconds(2);
         std::scoped_lock lock(c.mutex);
         c.orderNotice = c.text.Text("order.notice.submit_failed", "Demand order submission failed");
     }
@@ -1067,7 +1084,8 @@ CabbirdStatusV1 CABBIRD_CALL Cleanup(void* raw) noexcept {
 }
 
 void DrawSellSection(const CabbirdUiServiceV1* ui, Context& c) {
-    if (!ui->separator || !ui->slider_float || !ui->begin_child || !ui->end_child || !ui->text || !ui->button_enabled) return;
+    if (!ui->separator || !ui->slider_float || !ui->begin_child || !ui->end_child || !ui->text ||
+        !ui->button_enabled || !ui->checkbox) return;
     Settings settings;
     std::vector<cabbird::plugins::home::SellEntry> items;
     std::string notice;
@@ -1094,7 +1112,8 @@ void DrawSellSection(const CabbirdUiServiceV1* ui, Context& c) {
     const bool orderBusy = c.orderSubmitting.load();
     const bool oneClickActive = c.workshop.IsDemandCraftingActive() && c.orderAutoSubmit.load();
     if (!oneClickActive) {
-        if (ui->button_enabled(ui->user, StringView(c.text.Text("order.one_click_start", "Auto-craft & submit demand orders")), 0, 0, !orderBusy)) {
+        const bool canStartDemand = !orderBusy && c.workshop.CanStartDemandGoods();
+        if (ui->button_enabled(ui->user, StringView(c.text.Text("order.one_click_start", "Auto-craft & submit demand orders")), 0, 0, canStartDemand)) {
             c.orderAutoSubmit.store(true);
             SaveOrderConfig(c);
             c.orderScanRequest.store(true);
@@ -1318,6 +1337,7 @@ void DrawHomeTabs(Context& c, const CabbirdUiServiceV1* ui, Features&& features,
 void CABBIRD_CALL Draw(void* raw, const CabbirdUiServiceV1* ui) noexcept {
     auto& c = *static_cast<Context*>(raw);
     try {
+        c.workshop.FlushOutbox();
         if (!ui || ui->struct_size < sizeof(*ui) || !ui->checkbox || !ui->button_enabled || !ui->text) return;
         const WindowFrame frame(c.windows, c.window);
         c.visible.store(static_cast<bool>(frame));

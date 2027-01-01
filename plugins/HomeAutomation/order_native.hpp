@@ -61,8 +61,6 @@ struct DemandBoard {
     bool valid{};
     bool needRefresh{};
     bool complete{};
-    std::uint32_t startTime{};
-    std::uint32_t endTime{};
     std::vector<DemandOrder> orders;
     // Total required quantity per common itemId across all Unfinished orders.
     std::map<int, int> neededByItem;
@@ -142,9 +140,6 @@ inline DemandBoard ReadDemandBoard(Runtime& r, bool requestIfStale = false,
     }
 
     if (!board.valid) return board;
-
-    try { board.startTime = r.Read<std::uint32_t>(data, "startTime", "System.UInt32"); } catch (...) {}
-    try { board.endTime = r.Read<std::uint32_t>(data, "endTime", "System.UInt32"); } catch (...) {}
 
     Object* bag = nullptr;
     try { bag = mill::Bag(r); } catch (...) {}

@@ -256,18 +256,23 @@ public:
     [[nodiscard]] bool IsDemandCraftingActive() const noexcept {
         return demandRunning_.load(std::memory_order_acquire);
     }
+    [[nodiscard]] bool CanStartDemandGoods() const noexcept {
+        return layoutError_.empty();
+    }
+    void FlushOutbox() { Exchange(); }
     void StartDemandGoods() {
+        if (!layoutError_.empty()) return;
         if (settings_.goodsMode != 2 && settings_.goodsMode != 3) settings_.goodsMode = 2;
         settings_.goodsCollect = 1;
         if (Valid(settings_)) {
             if (!config_.Queue(Json(settings_))) Log("workshop settings could not be queued for saving");
         }
         outbox_.push_back({Kind::StartGoods, settings_, detail_, false, 0});
-        FlushOutboxBlocking();
+        Exchange();
     }
     void StopDemandGoods() {
         outbox_.push_back({Kind::StopGoods, settings_, detail_, false, 0});
-        FlushOutboxBlocking();
+        Exchange();
     }
     [[nodiscard]] bool AutoSubMaterials() const noexcept {
         return settings_.goodsAutoSubMaterials != 0;
@@ -280,7 +285,7 @@ public:
             if (!config_.Queue(Json(settings_))) Log("workshop settings could not be queued for saving");
         }
         Send(Kind::Options);
-        FlushOutboxBlocking();
+        Exchange();
     }
 
 private:
@@ -808,11 +813,12 @@ private:
             const auto board = home_orders::ReadDemandBoard(r, true, &lastOrderBoardReq_);
             if (!board.valid || board.neededByItem.empty()) return;
             const auto queuedByRecipe = home_orders::QueuedUnitsByRecipe(r, buildings);
-            std::map<int, int> inFlightByItem;
+            std::map<int, std::int64_t> inFlightByItem;
             for (const auto& good : local_.goods) {
                 const auto q = queuedByRecipe.find(good.id);
                 if (q != queuedByRecipe.end() && q->second > 0) {
-                    inFlightByItem[good.out] += q->second * std::max(1, good.outCount);
+                    inFlightByItem[good.out] +=
+                        static_cast<std::int64_t>(q->second) * std::max(1, good.outCount);
                 }
             }
             Object* bag = nullptr;
@@ -821,12 +827,15 @@ private:
                 const auto needIt = board.neededByItem.find(good.out);
                 if (needIt == board.neededByItem.end() || needIt->second <= 0) continue;
                 local_.demandTotal[good.id] = needIt->second;
-                const int have = bag ? GoodsHave(r, bag, good.out) : 0;
-                const int inFlight = inFlightByItem[good.out];
-                const int missingItems = std::max(0, needIt->second - have - inFlight);
-                const int perCraft = std::max(1, good.outCount);
-                const int crafts = missingItems > 0 ? (missingItems + perCraft - 1) / perCraft : 0;
-                if (crafts > 0) local_.demandDeficit[good.id] = crafts;
+                const std::int64_t have = bag ? static_cast<std::int64_t>(GoodsHave(r, bag, good.out)) : 0;
+                const std::int64_t inFlight = inFlightByItem[good.out];
+                const std::int64_t missingItems =
+                    std::max<std::int64_t>(0, static_cast<std::int64_t>(needIt->second) - have - inFlight);
+                const std::int64_t perCraft = std::max(1, good.outCount);
+                const std::int64_t crafts64 = missingItems > 0
+                    ? std::min<std::int64_t>((missingItems + perCraft - 1) / perCraft, INT32_MAX)
+                    : 0;
+                if (crafts64 > 0) local_.demandDeficit[good.id] = static_cast<int>(crafts64);
             }
         } catch (...) {}
     }
@@ -936,7 +945,7 @@ private:
             for (const auto& g : local_.goods) {
                 if (g.locked || g.materials.empty() || g.type == layout_.goodsItemType) continue;
                 const int cat = GoodsCategory(g);
-                if (cat == 4 || cat == 5) continue;  // never auto-convert elemental particles / resonance
+                if (cat < 0 || cat > 3) continue;  // only auto-craft standard goods/leather/cloth/smeltery intermediates
                 const auto sit = goodsSites_.find(g.id);
                 if (sit == goodsSites_.end() || sit->second.empty()) continue;
                 recipeByOut.try_emplace(g.out, &g);
@@ -944,13 +953,14 @@ private:
             if (!recipeByOut.empty()) {
                 Object* bag = nullptr;
                 try { bag = Bag(r); } catch (...) {}
-                std::map<int, int> inFlightByItem;
+                std::map<int, std::int64_t> inFlightByItem;
                 try {
                     const auto queuedByRecipe = home_orders::QueuedUnitsByRecipe(r, buildings);
                     for (const auto& g : local_.goods) {
                         const auto q = queuedByRecipe.find(g.id);
                         if (q != queuedByRecipe.end() && q->second > 0)
-                            inFlightByItem[g.out] += q->second * std::max(1, g.outCount);
+                            inFlightByItem[g.out] +=
+                                static_cast<std::int64_t>(q->second) * std::max(1, g.outCount);
                     }
                 } catch (...) {}
 
@@ -1300,12 +1310,6 @@ private:
     void Exchange() {
         std::unique_lock guard(lock_, std::try_to_lock);
         if (!guard) return;
-        inbox_.insert(inbox_.end(), outbox_.begin(), outbox_.end());
-        outbox_.clear();
-        if (status_.version != shown_.version) shown_ = status_;
-    }
-    void FlushOutboxBlocking() {
-        std::scoped_lock guard(lock_);
         inbox_.insert(inbox_.end(), outbox_.begin(), outbox_.end());
         outbox_.clear();
         if (status_.version != shown_.version) shown_ = status_;
@@ -1973,8 +1977,8 @@ private:
     std::set<int> goodsLeftSeen_;
     std::uint64_t goodsStopVersionSeen_{};
 
-    // Shared; Draw try_locks, Sell-tab one-click helpers lock briefly for inbox handoff;
-    // Game only locks for quick inbox/status swaps (never across IL2CPP calls or other mutexes).
+    // Shared; Render only try_locks, Game only locks for quick inbox/status swaps
+    // (never across IL2CPP calls or other mutexes).
     std::mutex lock_;
     std::vector<Command> inbox_;
     Shared status_;
